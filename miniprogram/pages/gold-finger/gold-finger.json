@@ -1,4 +1,11 @@
 {
   "navigationStyle": "custom",
-  "usingComponents": {}
+  "enablePullDownRefresh": false,
+  "backgroundTextStyle": "dark",
+  "usingComponents": {
+    "market-chart": "/components/market-chart/index",
+    "module-links": "/components/module-links/index",
+    "persistent-tab-bar": "/custom-tab-bar/index",
+    "page-refresher": "/components/page-refresher/index"
+  }
 }

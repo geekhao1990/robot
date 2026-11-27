@@ -45,6 +45,7 @@ Page({
 
   onShow() {
     refreshTabBar(this, 0);
+    if (this.consumeFeedIntent()) { this._hasShown = true; return; }
     if (this._returningFromDetail) {
       this._returningFromDetail = false;
       return;
@@ -71,6 +72,19 @@ Page({
     if (store.isLogin()) return true;
     wx.navigateTo({ url: '/pages/login/login' });
     return false;
+  },
+  consumeFeedIntent() {
+    const app = getApp();
+    const tab = app.globalData.pendingFeedTab;
+    if (!['live', 'discover'].includes(tab)) return false;
+    delete app.globalData.pendingFeedTab;
+    const liveFilter = tab === 'live' && app.globalData.pendingLiveFilter === 'free' ? 'free' : 'all';
+    delete app.globalData.pendingLiveFilter;
+    this._feedIntentVersion = (this._feedIntentVersion || 0) + 1;
+    this._returningFromDetail = false;
+    this.setData({ tab, liveFilter, page: 1, hasMore: true, feedScrollTop: 0, left: [], right: [] });
+    this.loadFeed(true);
+    return true;
   },
 
   // 以 store 为准，刷新当前卡片的点赞状态与数量
@@ -115,9 +129,9 @@ Page({
     this.setData({ loading: true });
     const page = reset ? 1 : this.data.page;
 
-    const tab=this.data.tab, filter=this.data.liveFilter;
+    const tab=this.data.tab, filter=this.data.liveFilter, intentVersion=this._feedIntentVersion || 0;
     api.getFeed({ tab, page, size: 8, filter }).then((res) => {
-      if(tab!==this.data.tab || filter!==this.data.liveFilter) { this.setData({loading:false}); return this.loadFeed(true); }
+      if(tab!==this.data.tab || filter!==this.data.liveFilter || intentVersion !== (this._feedIntentVersion || 0)) { this.setData({loading:false}); return this.loadFeed(true); }
       this.distribute(res.list, reset);
       this.setData({
         page: page + 1,
@@ -128,6 +142,7 @@ Page({
       });
       this.finishRefresh();
     }).catch((err) => {
+      if (intentVersion !== (this._feedIntentVersion || 0)) { this.setData({ loading: false }); return this.loadFeed(true); }
       this.setData({ loading: false, emptyText: '加载失败，请稍后重试' });
       this.finishRefresh();
       if (err && err.statusCode === 401) this.ensureAccess();

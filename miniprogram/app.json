@@ -4,6 +4,9 @@
     "pages/detail/detail",
     "pages/gold-finger/gold-finger",
     "pages/search/search",
+    "pages/tonghua-hot/tonghua-hot",
+    "pages/tutorials/tutorials",
+    "pages/market-board/market-board",
     "pages/profile/profile",
     "pages/login/login",
     "pages/legal/legal",
@@ -30,6 +33,14 @@
       {
         "pagePath": "pages/index/index",
         "text": "首页"
+      },
+      {
+        "pagePath": "pages/tutorials/tutorials",
+        "text": "怎么用"
+      },
+      {
+        "pagePath": "pages/message-center/message-center",
+        "text": "通知"
       },
       {
         "pagePath": "pages/profile/profile",

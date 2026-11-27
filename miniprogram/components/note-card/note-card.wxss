@@ -74,6 +74,9 @@
   margin-right: 10rpx;
   flex-shrink: 0;
 }
+.avatar-placeholder {
+  background: #f1f1f1;
+}
 .name {
   flex: 1;
   min-width: 0;

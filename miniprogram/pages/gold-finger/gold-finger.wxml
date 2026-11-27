@@ -3,14 +3,15 @@
   <view class="nav" style="padding-top: {{statusBarHeight}}px; height: {{navBarHeight}}px;">
     <view class="nav-inner" style="height: {{navBarHeight}}px;">
       <view class="back" bindtap="goBack">‹</view>
-      <view class="nav-title">金手指</view>
+      <view class="nav-title">金手指阴阳谱</view>
     </view>
   </view>
 
-  <scroll-view class="body" scroll-y style="padding-top: {{headerHeight}}px;">
+  <page-refresher id="page-refresher" top="{{headerHeight}}" bindrefresh="onUnifiedRefresh" background="#f6f3ee">
+  <view class="body {{accessLocked ? 'gold-content-locked' : ''}}">
     <view wx:if="{{loading}}" class="state-box">
       <view class="loading-dot"></view>
-      <view>正在加载会员数据...</view>
+      <view>正在加载数据...</view>
     </view>
 
     <view wx:elif="{{!record}}" class="state-box empty">
@@ -29,10 +30,7 @@
       <view class="history-card">
         <view class="history-title-row">
           <view class="history-title">点金历史</view>
-          <view class="history-update-note">非实时更新，每半小时更新一次。</view>
-          <view class="history-actions">
-            <view class="history-refresh {{refreshing ? 'disabled' : ''}}" bindtap="refreshGoldFinger" role="button" aria-disabled="{{refreshing}}">{{refreshing ? '刷新中…' : '刷新'}}</view>
-          </view>
+          <view class="history-info" bindtap="showHistoryInfo" role="button" aria-label="点金历史说明"><view class="one-day-info-glyph"><view class="one-day-info-dot"></view><view class="one-day-info-stem"></view></view></view>
         </view>
         <template is="gold-finger-table" data="{{records: records}}" />
         <view wx:if="{{hasMoreHistory || historyExpanded}}" class="history-more">
@@ -46,9 +44,15 @@
         </view>
       </view>
 
-      <view class="history-reading-note">Tips：阴阳谱接近20时，关注反转机会/风险，不代表必然反转。</view>
+    </block>
+      <view wx:if="{{marketLoading && !marketCards.length}}" class="market-state">正在加载市场数据…</view>
+      <view wx:if="{{marketError}}" class="market-state" bindtap="loadMarket">{{marketError}}</view>
+      <market-chart wx:for="{{marketCards}}" wx:key="key" chart="{{item}}" bindpainted="onChartPainted" />
 
       <view class="disclaimer">数据来自互联网，仅供参考不构成投资建议</view>
-    </block>
-  </scroll-view>
+    <module-links current="gold" />
+  </view>
+  </page-refresher>
 </view>
+<view wx:if="{{accessLocked}}" class="gold-access-gate" style="top:{{headerHeight}}px">正在准备数据和图表…</view>
+<persistent-tab-bar />

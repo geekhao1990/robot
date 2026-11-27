@@ -1,9 +1,11 @@
+<import src="../../templates/customer-service.wxml" />
 <view class="page" wx:if="{{note}}">
   <view class="nav" style="padding-top: {{statusBarHeight}}px; height: {{navBarHeight}}px;">
     <view class="nav-inner" style="height: {{navBarHeight}}px;">
       <view class="back" bindtap="goBack">‹</view>
       <view class="nav-author flex">
-        <image class="nav-avatar" src="{{note.author.avatar}}" mode="aspectFill" />
+        <image wx:if="{{authorAvatar}}" class="nav-avatar" src="{{authorAvatar}}" mode="aspectFill" data-avatar="{{authorAvatar}}" binderror="onAuthorAvatarError" />
+        <view wx:else class="nav-avatar nav-avatar-placeholder" />
         <text class="nav-name">{{note.author.name}}</text>
         <view wx:if="{{!isOwnNote}}" class="follow-btn {{followed ? 'followed' : ''}}" bindtap="onFollow">
           {{followed ? '已关注' : '+ 关注'}}
@@ -17,8 +19,8 @@
       <swiper class="swiper" style="height: {{swiperHeight}}rpx;" bindchange="onSwiperChange" circular="{{false}}">
         <swiper-item wx:for="{{note.images}}" wx:key="*this">
           <view class="swiper-stage">
-            <image class="swiper-bg" src="{{item}}" mode="aspectFill" />
-            <image class="swiper-img" src="{{item}}" mode="aspectFit" bindload="onDetailImageLoad" binderror="onPageImageError" bindtap="onNoteImageTap" data-index="{{index}}" data-url="{{item}}" />
+            <image wx:if="{{!fastNoteImages}}" class="swiper-bg" src="{{item}}" mode="aspectFill" />
+            <image class="swiper-img" src="{{imageSources[index]}}" data-src="{{imageSources[index]}}" mode="aspectFit" bindload="onDetailImageLoad" binderror="onPageImageError" bindtap="onNoteImageTap" data-index="{{index}}" data-url="{{item}}" />
           </view>
         </swiper-item>
       </swiper>
@@ -31,9 +33,9 @@
       <view wx:if="{{note.liveTags.length}}" class="course-status-row"><text wx:for="{{note.liveTags}}" wx:key="key" class="course-status {{item.key}}">{{item.label}}</text></view>
       <block wx:if="{{isDarkFundNote}}">
         <view wx:if="{{darkParagraphs[0]}}" class="dark-paragraph">{{darkParagraphs[0]}}</view>
-        <image wx:if="{{note.images[0]}}" class="dark-article-image" src="{{note.images[0]}}" mode="widthFix" bindload="onPageImageLoad" binderror="onPageImageError" bindtap="onNoteImageTap" data-index="0" data-url="{{note.images[0]}}" />
+        <image wx:if="{{note.images[0]}}" class="dark-article-image" src="{{imageSources[0]}}" data-src="{{imageSources[0]}}" mode="widthFix" bindload="onPageImageLoad" binderror="onPageImageError" bindtap="onNoteImageTap" data-index="0" data-url="{{note.images[0]}}" />
         <view wx:if="{{darkParagraphs[1]}}" class="dark-paragraph">{{darkParagraphs[1]}}</view>
-        <image wx:if="{{note.images[1]}}" class="dark-article-image" src="{{note.images[1]}}" mode="widthFix" bindload="onPageImageLoad" binderror="onPageImageError" bindtap="onNoteImageTap" data-index="1" data-url="{{note.images[1]}}" />
+        <image wx:if="{{note.images[1]}}" class="dark-article-image" src="{{imageSources[1]}}" data-src="{{imageSources[1]}}" lazy-load="true" mode="widthFix" bindload="onPageImageLoad" binderror="onPageImageError" bindtap="onNoteImageTap" data-index="1" data-url="{{note.images[1]}}" />
         <view wx:if="{{darkParagraphs[2]}}" class="dark-paragraph">{{darkParagraphs[2]}}</view>
       </block>
       <view wx:else class="text">{{note.displayContent}}</view>
@@ -43,8 +45,8 @@
       <view class="tags"><text wx:for="{{note.tags}}" wx:key="*this" class="tag">#{{item}}</text></view>
       <view class="meta">{{timeText}}</view>
       <view class="actionbar">
-        <view class="course-btn {{resourceClaiming ? 'disabled' : ''}}" bindtap="onGetResource">
-          {{resourceClaiming ? '加载中…' : resourceLabel}}
+        <view class="course-btn {{resourceClaiming || (note.isLiveCourse && (!note.livePlaybackAvailable || !note.hasResource)) ? 'disabled' : ''}}" bindtap="onGetResource" role="button" aria-disabled="{{resourceClaiming || (note.isLiveCourse && (!note.livePlaybackAvailable || !note.hasResource))}}">
+          {{note.isLiveCourse && (!note.livePlaybackAvailable || !note.hasResource) ? '录制上传中' : (resourceClaiming ? '加载中…' : resourceLabel)}}
         </view>
         <view class="action" bindtap="onLike">
           <view class="ic heart {{note.liked ? 'active' : ''}}"></view><text class="num">{{likeText}}</text>
@@ -52,20 +54,53 @@
         <view class="action" bindtap="onCollect">
           <view class="ic star {{note.collected ? 'active' : ''}}"></view><text class="num">{{collectText}}</text>
         </view>
-        <button class="action share-action {{canShareNote ? '' : 'action-disabled'}}" open-type="{{canShareNote ? 'share' : ''}}" disabled="{{!canShareNote}}">
+        <button wx:if="{{canShareNote}}" class="action share-action" open-type="share">
           <view class="ic share"></view><text class="num">分享有礼</text>
         </button>
-        <button class="action contact-action" open-type="contact">
-          <view class="ic chat"></view><text class="num">客服</text>
+        <button wx:else class="action share-action" bindtap="sharePrivateNoteImage">
+          <view class="ic share"></view><text class="num">分享资金图</text>
+        </button>
+        <button class="action contact-action" bindtap="openCustomerService">
+          <image class="ic" src="/images/note-service.svg" mode="aspectFit" /><text class="num">客服</text>
         </button>
       </view>
     </view>
+    <module-links wx:if="{{note.isLiveCourse || isDarkFundNote}}" current="{{note.isLiveCourse ? 'video' : 'dark'}}" />
     <view class="detail-bottom-spacer"></view>
   </scroll-view>
 </view>
 <view wx:else class="placeholder"></view>
 
 <persistent-tab-bar />
+
+<template wx:if="{{customerServiceVisible}}" is="customer-service" />
+
+<view wx:if="{{resourceModalVisible}}" class="quark-guide-mask" catchtouchmove="noop" bindtap="closeResourceModal">
+  <view class="quark-guide-panel" catchtap="noop" role="dialog" aria-label="夸克网盘领取指引">
+    <view class="quark-guide-header"><view><view class="quark-guide-title">领取到夸克网盘</view></view></view>
+    <scroll-view class="quark-guide-body" scroll-y>
+      <view class="quark-guide-step">
+        <view class="quark-guide-step-title"><text class="quark-guide-number">1</text><text>复制分享内容</text><text wx:if="{{resourceCopied}}" class="quark-guide-done">已复制 ✓</text></view>
+        <view class="quark-guide-link"><text selectable>{{resourceShareText}}</text></view>
+        <button class="quark-guide-copy" bindtap="copySelectedResource" loading="{{resourceCopying}}" disabled="{{resourceCopying}}">{{resourceCopied ? '再次复制分享内容' : '复制分享内容'}}</button>
+      </view>
+      <view class="quark-guide-step">
+        <view class="quark-guide-step-title"><text class="quark-guide-number">2</text><text>打开夸克网盘</text></view>
+        <view class="quark-guide-instruction">{{resourceCopied ? '分享内容已复制。' : '复制成功后，'}}打开夸克网盘并长按粘贴；出现粘贴提示时选择“允许粘贴”。</view>
+        <view class="quark-guide-image-grid">
+          <image class="quark-guide-half-image" src="/images/quark-app-icon.jpg" mode="widthFix" aria-label="夸克APP图标" />
+          <image class="quark-guide-half-image" src="/images/quark-allow-paste.png" mode="widthFix" aria-label="允许夸克从微信粘贴" />
+        </view>
+      </view>
+      <view class="quark-guide-step">
+        <view class="quark-guide-step-title"><text class="quark-guide-number">3</text><text>保存到网盘</text></view>
+        <view class="quark-guide-save-note">先保存到自己的夸克网盘，再观看视频，以免资源丢失。</view>
+        <image class="quark-guide-image quark-guide-save-image" src="/images/quark-save-button.jpg" mode="widthFix" aria-label="夸克网盘保存已选文件按钮" />
+      </view>
+    </scroll-view>
+    <button class="quark-guide-close" bindtap="closeResourceModal">我知道了</button>
+  </view>
+</view>
 
 <view wx:if="{{pageRenderLoading}}" class="render-loading-mask">
   <view class="skeleton-nav" style="padding-top: {{statusBarHeight}}px; height: {{navBarHeight}}px;">

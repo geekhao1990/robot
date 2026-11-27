@@ -1,5 +1,6 @@
-const { formatCount } = require('../../utils/util');
+const { formatCount, noteAuthorAvatar } = require('../../utils/util');
 const store = require('../../utils/store');
+const { preloadNoteImages } = require('../../utils/note-image-preload');
 
 function displayRatio(value) {
   const ratio = Number(value) || 1.3;
@@ -28,7 +29,7 @@ Component({
     likeText: '0',
     cardTitle: '',
     authorName: '',
-    authorAvatar: '/images/niulai-logo.png',
+    authorAvatar: '',
   },
 
   lifetimes: {
@@ -58,7 +59,7 @@ Component({
         likeText: formatCount(note.likes),
         cardTitle: String(note.title || ''),
         authorName: String(author.name || ''),
-        authorAvatar: String(author.avatar || '/images/niulai-logo.png'),
+        authorAvatar: noteAuthorAvatar(author.avatar),
       });
     },
 
@@ -72,14 +73,15 @@ Component({
       if (Math.abs(ratio - this.data.ratio) > 0.01) this.setData({ ratio });
     },
 
-    onAvatarError() {
-      if (!this._cardAttached || this.data.authorAvatar === '/images/niulai-logo.png') return;
-      this.setData({ authorAvatar: '/images/niulai-logo.png' });
+    onAvatarError(event) {
+      if (!this._cardAttached || event.currentTarget.dataset.avatar !== this.data.authorAvatar) return;
+      this.setData({ authorAvatar: '' });
     },
 
     onTap() {
       const id = this.data.note && this.data.note.id;
       if (!id) return;
+      preloadNoteImages(this.data.note);
       this.triggerEvent('open', { id });
     },
 

@@ -4,6 +4,12 @@
 const data = require('../mock/data');
 const store = require('./store');
 const config = require('./config');
+const { preloadNoteImages } = require('./note-image-preload');
+
+const SERVICE_RETRY_MS = 10 * 1000;
+const inFlightReads = new Map();
+let serviceUnavailableUntil = 0;
+let serviceFailureReported = false;
 
 function delay(result, ms = 300) {
   return new Promise((resolve) => setTimeout(() => resolve(result), ms));
@@ -24,9 +30,45 @@ function resourceOptionsOf(note) {
   return options;
 }
 
-// 通用请求封装（支持鉴权 token）
+function unavailableError() {
+  const error = new Error('服务暂时不可用');
+  error.code = 'REMOTE_UNAVAILABLE';
+  error.statusCode = 503;
+  return error;
+}
+
+function transientStatus(statusCode) {
+  return statusCode === 502 || statusCode === 503 || statusCode === 504;
+}
+
+function reportServiceFailure() {
+  serviceUnavailableUntil = Date.now() + SERVICE_RETRY_MS;
+  if (serviceFailureReported) return;
+  serviceFailureReported = true;
+  console.warn('[API] 后端暂时不可用，已暂停重复请求');
+}
+
+function clearServiceFailure() {
+  serviceUnavailableUntil = 0;
+  serviceFailureReported = false;
+}
+
+// 通用请求封装（支持鉴权 token）。相同 GET 请求复用结果；服务端 502 时短暂熔断，避免开发者工具被错误日志拖死。
 function request(method, path, { data, auth, timeout = 10000 } = {}) {
-  return new Promise((resolve, reject) => {
+  if (Date.now() < serviceUnavailableUntil) return Promise.reject(unavailableError());
+
+  const requestKey = method === 'GET'
+    ? [path, auth ? store.getToken && store.getToken() : '', JSON.stringify(data || {})].join(':')
+    : '';
+  if (requestKey && inFlightReads.has(requestKey)) return inFlightReads.get(requestKey);
+
+  let task;
+  let completed = false;
+  const clearInFlight = () => {
+    completed = true;
+    if (requestKey && task && inFlightReads.get(requestKey) === task) inFlightReads.delete(requestKey);
+  };
+  task = new Promise((resolve, reject) => {
     const header = { 'Content-Type': 'application/json' };
     if (auth && store.getToken && store.getToken()) {
       header.Authorization = 'Bearer ' + store.getToken();
@@ -38,19 +80,30 @@ function request(method, path, { data, auth, timeout = 10000 } = {}) {
       header,
       timeout,
       success: (r) => {
-        if (r.statusCode >= 200 && r.statusCode < 300) resolve(r.data);
+        clearInFlight();
+        if (r.statusCode >= 200 && r.statusCode < 300) {
+          clearServiceFailure();
+          resolve(r.data);
+        }
         else {
           if (auth && r.statusCode === 401 && store.logout) store.logout();
-          console.error('[API]', method, path, r.statusCode, r.data);
+          if (transientStatus(r.statusCode)) reportServiceFailure();
+          else console.error('[API]', method, path, r.statusCode, r.data);
           reject(r);
         }
       },
       fail: (err) => {
-        console.error('[API]', method, config.baseUrl + path, err);
+        clearInFlight();
+        reportServiceFailure();
         reject(err);
       },
     });
   });
+  if (requestKey) {
+    inFlightReads.set(requestKey, task);
+    if (completed) inFlightReads.delete(requestKey);
+  }
+  return task;
 }
 
 function http(path, query) {
@@ -88,7 +141,11 @@ function getFeed({ tab = 'discover', page = 1, size = 10, filter = 'all' } = {})
   if (remote()) {
     // 发现流允许游客访问；关注流才需要登录态。
     return request('GET', '/api/feed', { data: { tab, page, size, filter }, auth: true })
-      .then((r) => ({ list: (r.list || []).map(decorate), hasMore: r.hasMore, total: r.total, filters:r.filters || [] }));
+      .then((r) => {
+        const list = (r.list || []).map(decorate);
+        list.forEach(preloadNoteImages);
+        return { list, hasMore: r.hasMore, total: r.total, filters: r.filters || [] };
+      });
   }
   return mockFeed({ tab, page, size });
 }
@@ -140,6 +197,7 @@ function getResource(id) {
 function getGoldFinger() {
   return request('GET', '/api/gold-finger/latest', { auth: true });
 }
+function getGoldMarket() { return request('GET', '/api/gold-finger/market', { auth: true, timeout: 40000 }); }
 
 function getGoldFingerPreview() {
   return request('GET', '/api/gold-finger/preview', { auth: true });
@@ -245,7 +303,11 @@ function search(keyword) {
   if (!kw) return delay([]);
   if (remote()) {
     return request('GET', '/api/search', { data: { kw }, auth: true })
-      .then((list) => (list || []).map(decorate));
+      .then((list) => {
+        const notes = (list || []).map(decorate);
+        notes.forEach(preloadNoteImages);
+        return notes;
+      });
   }
   return mockSearch(kw);
 }
@@ -310,11 +372,37 @@ function createDarkFundOrder(stockCode, requestId, queryMode = 'intraday', sourc
 }
 
 function getDarkFundOrders(page = 1) {
-  return request('GET', '/api/dark-funds/orders', { auth: true, data: { page } });
+  return request('GET', '/api/dark-funds/orders', { auth: true, data: { page } }).then((result) => {
+    const orders = Array.isArray(result) ? result : result?.list || [];
+    orders.forEach(order => preloadNoteImages(order.snapshot?.note));
+    return result;
+  });
 }
 
 function getDarkFundOrder(orderId) {
   return request('GET', '/api/dark-funds/orders/' + encodeURIComponent(orderId), { auth: true });
+}
+
+function getStockWatchlist() {
+  return request('GET', '/api/dark-funds/watchlist', { auth: true });
+}
+
+function stockWatchlistPath(code) {
+  return '/api/dark-funds/watchlist/' + encodeURIComponent(code);
+}
+
+function getWatchedStock(code) {
+  return request('GET', stockWatchlistPath(code), { auth: true });
+}
+
+function setWatchedStock(code, saved, reference) {
+  return request(saved ? 'PUT' : 'DELETE', stockWatchlistPath(code), { auth: true, data: reference });
+}
+
+function refreshWatchedStock(code, requestId) {
+  return request('POST', stockWatchlistPath(code) + '/refresh', {
+    auth: true, data: { request_id: requestId }, timeout: 100000,
+  });
 }
 
 function getDarkFundRanking() {
@@ -323,14 +411,6 @@ function getDarkFundRanking() {
 
 function getDarkFundRankingResult(stockCode) {
   return request('GET', '/api/dark-funds/ranking/' + encodeURIComponent(stockCode), { auth: true });
-}
-
-function createDarkFundPurchaseOrder() {
-  return request('POST', '/api/dark-funds/purchase-orders', { auth: true });
-}
-
-function getDarkFundPurchaseOrder(orderId) {
-  return request('GET', '/api/dark-funds/purchase-orders/' + encodeURIComponent(orderId), { auth: true });
 }
 
 function createDarkFundTopupOrder(sku) {
@@ -403,76 +483,6 @@ function getMyLikes() {
   return getNotesByIds(store.likedIds());
 }
 
-// ---------------- 消息 ----------------
-function getNotifications(type) {
-  if (remote()) {
-    return request('GET', '/api/notifications', { auth: true })
-      .then((list) => (type && type !== 'all' ? (list || []).filter((n) => n.type === type) : list || []));
-  }
-  return mockNotifications(type);
-}
-
-function mockNotifications(type) {
-  let list = data.notifications;
-  if (type && type !== 'all') list = list.filter((n) => n.type === type);
-  list = list.map((n) => ({
-    ...n,
-    user: data.userMap[n.userId],
-    note: n.noteId ? noteMapOf()[n.noteId] : null,
-  }));
-  return delay(list);
-}
-
-function noteMapOf() {
-  const map = {};
-  allNotes().forEach((n) => (map[n.id] = n));
-  return map;
-}
-
-function getConversations() {
-  if (remote()) {
-    return request('GET', '/api/conversations', { auth: true });
-  }
-  return mockConversations();
-}
-
-function mockConversations() {
-  const list = data.conversations.map((c) => ({
-    ...c,
-    user: data.userMap[c.userId],
-    lastMsg: c.messages[c.messages.length - 1],
-  }));
-  return delay(list);
-}
-
-function getConversation(id) {
-  if (remote()) {
-    return request('GET', '/api/conversations/' + id, { auth: true });
-  }
-  return mockConversation(id);
-}
-
-function mockConversation(id) {
-  const c = data.conversations.find((x) => x.id === id);
-  if (!c) return delay(null);
-  return delay({ ...c, user: data.userMap[c.userId] });
-}
-
-// 消息未读汇总
-function getMessageSummary() {
-  return request('GET', '/api/messages/summary', { auth: true });
-}
-// 发送私信，返回 { added:[mine, reply] }
-function sendMessage(id, text) {
-  return request('POST', '/api/conversations/' + id + '/messages', { auth: true, data: { text } });
-}
-// 标记已读
-function readNotify(type) {
-  return request('POST', '/api/notifications/read', { auth: true, data: { type } });
-}
-function readConv(id) {
-  return request('POST', '/api/conversations/' + id + '/read', { auth: true });
-}
 function batchReactions(items) {
   return request('POST', '/api/reactions/batch', { auth: true, data: { items } });
 }
@@ -492,7 +502,7 @@ function readSystemNotification(id) {
   });
 }
 
-// ---------------- 关注 / 粉丝 ----------------
+// ---------------- 关注 ----------------
 function getFollowing() {
   if (remote()) {
     // 以后端为准；失败返回空，避免显示陈旧的本地缓存
@@ -502,25 +512,18 @@ function getFollowing() {
   return delay(list);
 }
 
-function getFans() {
-  if (remote()) {
-    return request('GET', '/api/me/fans', { auth: true }).catch(() => []);
-  }
-  // 本地模式无真实粉丝数据
-  return delay([]);
-}
-
-function getFriends() {
-  if (remote()) return request('GET', '/api/me/friends', { auth: true });
-  return delay([]);
-}
-
 module.exports = {
+  getTutorials: () => request('GET', '/api/tutorials'),
+  getMarketBoard: board => request('GET', '/api/market/' + encodeURIComponent(board), { auth: true }),
+  getTonghuaHot: () => request('GET', '/api/tonghua-hot', { auth: true, timeout: 40000 }),
+  getTonghuaHotBlocks: () => request('GET', '/api/tonghua-hot/blocks', { auth: true, timeout: 40000 }),
+  getTonghuaHotDetail: (id) => request('GET', '/api/tonghua-hot/events/' + encodeURIComponent(id), { auth: true, timeout: 40000 }),
   redeemGiftCard: (code) => request('POST', '/api/gift-cards/redeem', { auth: true, data: { code } }),
   getFeed,
   getNoteById,
   getResource,
   getGoldFinger,
+  getGoldMarket,
   getGoldFingerPreview,
   getGoldFingerHistory,
   getCategories,
@@ -529,19 +532,10 @@ module.exports = {
   getAppSettings,
   search,
   getNotesByIds,
-  getNotifications,
-  getConversations,
-  getConversation,
-  getMessageSummary,
-  sendMessage,
-  readNotify,
-  readConv,
   getSystemNotificationSummary,
   getSystemNotifications,
   readSystemNotification,
   getFollowing,
-  getFans,
-  getFriends,
   // 登录 / 当前用户
   login,
   getMe,
@@ -552,14 +546,18 @@ module.exports = {
   createDarkFundOrder,
   getDarkFundOrders,
   getDarkFundOrder,
+  getStockWatchlist,
+  getWatchedStock,
+  setWatchedStock,
+  refreshWatchedStock,
   getDarkFundRanking,
   getDarkFundRankingResult,
-  createDarkFundPurchaseOrder,
-  getDarkFundPurchaseOrder,
   createDarkFundTopupOrder,
   getDarkFundTopupOrder,
   createGoldPurchaseOrder,
   getGoldPurchaseOrder,
+  createCoursePurchaseOrder: () => request('POST', '/api/course/purchase-orders', {auth:true}),
+  getCoursePurchaseOrder: id => request('GET', '/api/course/purchase-orders/' + encodeURIComponent(id), {auth:true}),
   getPaymentOrders,
   getInvites,
   // 写操作

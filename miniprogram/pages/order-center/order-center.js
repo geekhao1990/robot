@@ -18,6 +18,7 @@ function statusClass(status) {
 }
 
 Page({
+  onUnifiedRefresh() { return require('../../utils/page-refresh').refreshPage(this); },
   data: {
     loading: true,
     orders: [],
@@ -30,7 +31,7 @@ Page({
     this.loadOrders(1);
   },
   onPullDownRefresh() {
-    this.loadOrders(1, true);
+    return this.loadOrders(1, true);
   },
   loadOrders(page, refreshing = false) {
     if (this._loading) return Promise.resolve();

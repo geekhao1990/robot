@@ -1,8 +1,8 @@
 const api = require('../../utils/api');
 const store = require('../../utils/store');
-const { confirmPurchase } = require('../../utils/payment-ui');
 const config = require('../../utils/config');
 const { showQueryAd, tradingTimeForAd } = require('../../utils/dark-query-ad');
+const { historyChart, snapshotDataTime, sessionLabel } = require('../../utils/dark-fund-history');
 const { darkFundError } = require('../../utils/dark-fund-error');
 
 function formatQueryTime(timestamp) {
@@ -73,11 +73,16 @@ function darkFundFailure(error, mode = 'close') {
 }
 
 Page({
+  onUnifiedRefresh() { return require('../../utils/page-refresh').refreshPage(this); },
   data: {
     tab: 'query',
+    rankingOnly: false,
+    rankingEnabled: false,
     stockCode: '',
     stockSearchText: '',
     stockSuggestions: [],
+    stockDropdownOpen: false,
+    stockDropdownHeight: 0,
     stockSuggestion: null,
     stockLookupLoading: false,
     stockLookupError: '',
@@ -85,14 +90,16 @@ Page({
     compactTradeDate: '',
     remaining: 0,
     ordinaryTrialRemaining: 0,
+    closeQueryButtonText: '查询资金流向',
+    closeQueryExpanded: false,
     expiringRemaining: 0,
     permanentRemaining: 0,
     quotaExpiryText: '',
+    serviceExpireText: '',
     closeMonthlyActive: false,
     closeDailyLimit: 99,
     closeMonthlyExpiryText: '',
     goldActive: false,
-    goldExpiryText: '',
     goldDarkFundAvailable: false,
     darkFundEnabled: false,
     purchasing: false,
@@ -108,6 +115,11 @@ Page({
     dateLoading: true,
     historyLoading: false,
     orders: [],
+    watchlist: [],
+    watchlistLimit: 100,
+    watchlistLoading: false,
+    watchlistError: '',
+    watchlistRefreshingCode: '',
     orderGroups: [],
     historyPage: 1,
     historyTotalPages: 1,
@@ -125,20 +137,18 @@ Page({
     serviceQrTitle: '',
     serviceQrDescription: '',
     serviceQrImage: '',
-    topupVisible: false,
-    selectedTopupSku: 'dark_fund_10',
-    topupSkus: [
-      { sku: 'dark_fund_10', times: 10, price: '1元', unitPrice: '0.10元/次' },
-      { sku: 'dark_fund_week', label: '7天', price: '14元', unitPrice: '普通查询不限次', days: 7 },
-      { sku: 'dark_fund_month', label: '包月（30天）', price: '29.9元', unitPrice: '普通查询\n含30天金手指', days: 30, badge: '最划算' },
-    ],
+    packagesVisible: true,
   },
   onLoad(options) {
     if (!store.isLogin()) return wx.redirectTo({ url: '/pages/login/login' });
     const user = store.getUser();
     const requestedTab = String(options && options.tab || '');
-    const tab = ['ranking', 'history'].includes(requestedTab) ? requestedTab : 'query';
-    this.setData({ tab, isOfficial: user && user.official === true, darkFundEnabled: user && user.darkFundEnabled === true });
+    const tab = ['ranking', 'history', 'watchlist'].includes(requestedTab) ? requestedTab : 'query';
+    const rankingOnly = tab === 'ranking';
+    const cachedSettings = api.getCachedAppSettings();
+    const rankingEnabled = cachedSettings.darkFundRankingEnabled === true;
+    this.setData({ tab, rankingOnly, rankingEnabled, isOfficial: user && user.official === true, darkFundEnabled: user && user.darkFundEnabled === true });
+    wx.setNavigationBarTitle({ title: rankingOnly ? '暗盘榜' : '同花暗盘' });
     this._reviewModePromise = api.getAppSettings().then((settings) => {
       if (settings && settings.reviewModeEnabled === true) {
         this._reviewBlocked = true;
@@ -154,8 +164,9 @@ Page({
       this.setData({
         queryAdUnitId: /^adunit-/i.test(id) ? id : '',
         queryAdLoadFailed: false,
+        rankingEnabled: settings.darkFundRankingEnabled === true,
       });
-      if (tab === 'ranking') this.loadRanking();
+      if (tab === 'ranking' && settings.darkFundRankingEnabled === true) this.loadRanking();
       return false;
     });
   },
@@ -170,17 +181,69 @@ Page({
         isOfficial: user && user.official === true,
         darkFundEnabled: user && user.darkFundEnabled === true,
       });
+      if (this.data.rankingOnly) return null;
+      if (this.data.tab === 'watchlist') return Promise.all([this.loadTradeDate(), this.loadWatchlist()]);
       return Promise.all([this.loadTradeDate(), this.loadOrders(true)]);
     });
   },
   switchTab(e) {
     const tab = e.currentTarget.dataset.tab;
+    if (this.data.rankingOnly || !['query', 'history', 'watchlist'].includes(tab)) return;
     if (tab === this.data.tab) return;
-    this.setData({ tab });
+    this.setData({ tab, stockDropdownOpen: false });
     if (tab === 'history') this.loadOrders(false, 1);
+    if (tab === 'watchlist') this.loadWatchlist();
     if (tab === 'ranking') this.loadRanking();
   },
+  loadWatchlist() {
+    if (this.data.watchlistLoading) return Promise.resolve();
+    this.setData({ watchlistLoading: true, watchlistError: '' });
+    return api.getStockWatchlist().then(({ list, limit }) => {
+      if (this._queryPageUnloaded) return;
+      const watchlist = list.map(item => {
+        const row = item.tradeDate ? historyChart({ days: [item] })[0] : null;
+        const signal = item.gsDays?.length ? historyChart({ days: item.gsDays }).pop() : row;
+        const session = sessionLabel(item);
+        const kind = session === '盘中' ? 'intraday' : (session === '收盘' ? 'close' : '');
+        const time = row && snapshotDataTime(item).match(/\d{2}:\d{2}$/);
+        return {
+          ...item,
+          displayCode: marketStockCode(item.stockCode),
+          dateLabel: row ? [item.tradeDate, kind].filter(Boolean).join(' ') + (time ? ' · ' + time[0] : '') : '暂无查询结果',
+          mainText: row?.mainText || '—',
+          listedText: row?.metrics.find(metric => metric.key === 'listed').text || '—',
+          greyText: row?.metrics.find(metric => metric.key === 'grey').text || '—',
+          gsLabel: signal?.gsBadge ? signal.gsText + (signal.gsChanged ? ' 信号' : ' 区间') : '',
+          gsDate: signal?.gsBadge ? signal.date : '',
+          gsClass: signal?.gsClass || '',
+        };
+      });
+      this.setData({ watchlist, watchlistLimit: limit });
+    }).catch(error => {
+      if (!this._queryPageUnloaded) this.setData({ watchlistError: darkFundError(error, '自选股加载失败') });
+    }).finally(() => {
+      if (!this._queryPageUnloaded) this.setData({ watchlistLoading: false });
+    });
+  },
+  openWatchedStock(event) {
+    const code = event.currentTarget.dataset.code;
+    const item = this.data.watchlist.find(stock => stock.stockCode === code);
+    if (!item?.tradeDate) return wx.showToast({ title: '暂无数据，请先刷新这只股票', icon: 'none' });
+    wx.navigateTo({ url: '/pages/dark-funds-result/dark-funds-result?watch=' + encodeURIComponent(code) });
+  },
+  async refreshWatchedStock(event) {
+    const code = event.currentTarget.dataset.code;
+    if (this.data.watchlistRefreshingCode || this.data.purchasing || this.data.querying || this._queryAdPending) return;
+    if (!this.data.watchlist.some(item => item.stockCode === code)) return;
+    this.setData({ watchlistRefreshingCode: code });
+    try {
+      await this.queryWithRewardedAd(code, 'close', 'watchlist');
+    } finally {
+      if (!this._queryPageUnloaded) this.setData({ watchlistRefreshingCode: '' });
+    }
+  },
   loadRanking() {
+    if (!this.data.rankingEnabled) return Promise.resolve();
     if(!this._rankingAdRequested) {
       this._rankingAdRequested=true;
       api.getAppSettings().then(settings=>{
@@ -306,14 +369,23 @@ Page({
     const sequence=(this._stockLookupSequence || 0)+1;
     this._stockLookupSequence=sequence;
     clearTimeout(this._stockSearchTimer);
-    this.setData({stockSearchText:text,stockCode:'',stockSuggestion:null,stockSuggestions:[],stockLookupError:'',stockLookupLoading:!!text});
+    this.setData({stockSearchText:text,stockCode:'',stockSuggestion:null,stockSuggestions:[],stockLookupError:'',stockDropdownOpen:!!text,stockLookupLoading:!!text});
     if(!text)return;
     this._stockSearchTimer=setTimeout(()=>{
       api.searchStocks(text).then(result=>{
         if(sequence!==this._stockLookupSequence || this._queryPageUnloaded)return;
-        const list=(result && result.list)||[];
-        const exact=/^\d{6}$/.test(text)?list.find(row=>row.stockCode===text):null;
-        this.setData({stockSuggestions:exact?[]:list,stockSuggestion:exact,stockCode:exact?exact.stockCode:'',stockLookupError:list.length?'':'未找到匹配股票，请换名称、代码或首字母'});
+        const list = (result.list || []).map(row => {
+          const displayCode = marketStockCode(row.stockCode);
+          const shanghai = displayCode.startsWith('sh');
+          return { ...row, displayCode, exchangeBadge: shanghai ? '沪' : '深',
+            exchangeName: shanghai ? '上海证券交易所' : '深圳证券交易所' };
+        });
+        const exact = list.find(row => row.stockCode === text || row.stockName === text) || null;
+        this.setData({
+          stockSuggestions: list, stockSuggestion: exact, stockCode: exact ? exact.stockCode : '',
+          stockDropdownHeight: Math.min(list.length, 4) * 104,
+          stockLookupError: list.length ? '' : '未找到匹配股票，请换名称、代码或首字母',
+        });
       }).catch(error=>{
         if(sequence===this._stockLookupSequence && !this._queryPageUnloaded)this.setData({stockLookupError:this.errorText(error)});
       }).finally(()=>{
@@ -321,10 +393,18 @@ Page({
       });
     },300);
   },
+  openStockOptions() {
+    if (this.data.stockSearchText && !this.data.stockDropdownOpen) this.setData({ stockDropdownOpen: true });
+  },
+  dismissStockOptions() {
+    if (this.data.stockDropdownOpen) this.setData({ stockDropdownOpen: false });
+  },
   selectStock(e) {
-    const row=this.data.stockSuggestions.find(item=>item.stockCode===String(e.currentTarget.dataset.code));
-    if(!row)return;
-    this.setData({stockCode:row.stockCode,stockSearchText:row.stockCode,stockSuggestion:row,stockSuggestions:[],stockLookupError:''});
+    const row = this.data.stockSuggestions.find(item => item.stockCode === String(e.currentTarget.dataset.code));
+    if (!row) return;
+    this.setData({ stockCode: row.stockCode, stockSearchText: row.stockName || row.stockCode,
+      stockSuggestion: row, stockSuggestions: [row], stockDropdownHeight: 104,
+      stockDropdownOpen: false, stockLookupError: '' });
   },
   prepareIntradayQuery() {
     return this.prepareQuery('intraday');
@@ -336,13 +416,13 @@ Page({
     return this.prepareQuery('gold');
   },
   prepareQuery(mode) {
-    if (this._queryAdPending || this.data.querying) return;
+    if (this._queryAdPending || this.data.querying || this.data.purchasing) return;
     const stockCode = String(this.data.stockCode || '').trim();
     const queryMode = mode === 'intraday' ? 'intraday' : (mode === 'gold' ? 'gold' : 'close');
     const source = queryMode === 'intraday' ? 'collector' : 'web';
-    const hasQueryEntitlement = queryMode === 'gold'
+    const hasQueryEntitlement = this.data.darkFundUnlimited || (queryMode === 'gold'
       ? this.data.goldActive && this.data.goldDarkFundAvailable
-      : (Number(this.data.remaining) - (queryMode === 'intraday' ? Number(this.data.ordinaryTrialRemaining || 0) : 0) > 0 || (queryMode === 'close' && this.data.closeMonthlyActive));
+      : (Number(this.data.remaining) - (queryMode === 'intraday' ? Number(this.data.ordinaryTrialRemaining || 0) : 0) > 0 || (queryMode === 'close' && this.data.closeMonthlyActive)));
     if (!/^\d{6}$/.test(stockCode)) return wx.showModal({ title: '无法查询', content: '请输入股票代码、中文名称或拼音首字母，并选择匹配股票', showCancel: false });
     if (/^(4|8|92)/.test(stockCode)) return wx.showToast({ title: '系统繁忙', icon: 'none' });
     if (this.data.stockLookupLoading) return wx.showToast({ title: '正在确认股票信息', icon: 'none' });
@@ -353,20 +433,15 @@ Page({
     if (!hasQueryEntitlement) {
       if (queryMode === 'gold') {
         return wx.showModal({
-          title: this.data.goldActive ? '今日权益已使用' : '金手指会员专享',
-          content: this.data.goldActive ? '金手指会员每天可查一次暗盘，明天可再次使用。' : '请先开通有效期内的金手指会员。',
+          title: this.data.goldActive ? '今日权益已使用' : '暂无会员查询权益',
+          content: this.data.goldActive ? '每日查询权益已使用，明天可再次使用。' : '可使用普通查询，或开通对应暗盘套餐。',
           showCancel: false,
         });
       }
-      return this.openSinglePurchase();
+      return this.purchaseTopup();
     }
-    const stockName = this.data.stockSuggestion.stockDisplayName
-      || displayStockName(this.data.stockSuggestion.stockName, this.data.stockSuggestion.stockInitials);
-    const content = queryMode === 'intraday'
-      ? `是否进行决策查询：${stockCode}${stockName ? ` ${stockName}` : ''}，查询日期${this.data.compactTradeDate}`
-      : (queryMode === 'gold'
-        ? `是否使用今日金手指会员权益查询：${stockCode}${stockName ? ` ${stockName}` : ''}，查询近7日暗盘数据`
-        : `是否进行普通查询：${stockCode}${stockName ? ` ${stockName}` : ''}，查询近7日暗盘数据`);
+    const stockName = String(this.data.stockSuggestion.stockName || this.data.stockSuggestion.stockDisplayName || '').trim();
+    const content = `是否查询${stockCode}${stockName ? ` ${stockName}` : ''}的暗盘资金流向。`;
     wx.showModal({
       title: '确认查询',
       content,
@@ -383,11 +458,17 @@ Page({
     try {
       const [trade, settings] = await Promise.all([api.getDarkFundTradeDate(), api.getAppSettings()]);
       if (this._queryPageUnloaded) return;
+      this.setData(this.quotaData(trade));
+      if (source === 'watchlist' && trade.darkFundUnlimited !== true
+        && (!trade.darkFundEnabled || (!trade.closeMonthlyActive && Number(trade.remaining) - Number(trade.ordinaryTrialRemaining || 0) <= 0))) {
+        return wx.showToast({ title: '普通查询额度不足，暂时无法刷新', icon: 'none' });
+      }
+      if (trade.rewardedAdExempt === true) return this.query(stockCode, queryMode, source, true);
       const trading = tradingTimeForAd(trade);
       const useRewarded = queryMode === 'gold' && trading === false;
       if ((!useRewarded && (queryMode !== 'gold' || trading === true)) || (useRewarded && settings.rewardedAdEnabled !== false)) {
         const id = useRewarded
-          ? (settings.goldRewardedVideoAdUnitId || config.goldRewardedVideoAdUnitId || settings.rewardedVideoAdUnitId)
+          ? 'adunit-fda6593d5ae2271f'
           : (settings.darkFundsCloseInterstitialAdUnitId || config.darkFundsCloseInterstitialAdUnitId);
         this._queryAd = showQueryAd(wx, String(id || ''), useRewarded ? 'rewarded' : 'interstitial');
         const allowed = await this._queryAd.promise;
@@ -405,12 +486,17 @@ Page({
     this.setData({ querying: true });
     wx.showLoading({ title: '提交中', mask: true });
     const requestId = this.queryRequestId(stockCode, queryMode, source);
-    api.createDarkFundOrder(stockCode, requestId, queryMode, source)
-      .then((order) => {
+    const watchlistRefresh = source === 'watchlist';
+    const submission = watchlistRefresh ? api.refreshWatchedStock(stockCode, requestId)
+      : api.createDarkFundOrder(stockCode, requestId, queryMode, source);
+    return submission.then((order) => {
         wx.hideLoading();
         if (!order || !order.orderId) throw new Error('工单提交失败');
         this.setData({ ...this.quotaData(order) });
         this.clearQueryRequestId(requestId);
+        if (watchlistRefresh) {
+          return this.loadWatchlist().then(() => wx.showToast({ title: '资金流向已刷新', icon: 'success' }));
+        }
         this.loadOrders(true, 1);
         if (order.ready && order.resultType === 'close_snapshot') {
           return wx.navigateTo({ url: `/pages/dark-funds-result/dark-funds-result?id=${encodeURIComponent(order.orderId)}${skipResultAd ? '&skipAd=1' : ''}` });
@@ -419,7 +505,8 @@ Page({
       })
       .catch((error) => {
         wx.hideLoading();
-        if (error && Number(error.statusCode) >= 400 && Number(error.statusCode) < 500) this.clearQueryRequestId(requestId);
+        const status = Number(error?.statusCode);
+        if (status >= 400 && status < 500 && !(watchlistRefresh && status === 409)) this.clearQueryRequestId(requestId);
         const failure = darkFundFailure(error, queryMode);
         wx.showModal({ title: failure.title, content: failure.content, showCancel: false });
       })
@@ -440,6 +527,7 @@ Page({
             ready,
             failed,
             stockDisplayName: item.stockName || item.stockDisplayName || '',
+            sessionLabel: ready && item.snapshot?.result?.type === 'close_snapshot' ? sessionLabel(item.snapshot.result) : '',
             marketStockCode: marketStockCode(item.stockCode),
             queryTimeText: formatQueryTime(item.createdAt),
             statusText: ready ? '查看资金快照' : (failed ? darkFundFailure({ message: item.error }, item.queryMode).short : '处理中'),
@@ -496,7 +584,11 @@ Page({
       .then(() => wx.showToast({ title: '订单已刷新', icon: 'success', duration: 1000 }));
   },
   onPullDownRefresh() {
-    Promise.all([
+    if (this.data.tab === 'watchlist') return this.loadWatchlist().finally(() => wx.stopPullDownRefresh());
+    if (this.data.rankingOnly) {
+      return this.loadRanking().finally(() => wx.stopPullDownRefresh());
+    }
+    return Promise.all([
       this.loadTradeDate(),
       this.loadOrders(true, this.data.tab === 'history' ? this.data.historyPage : 1),
       this.data.tab === 'ranking' ? this.loadRanking() : Promise.resolve(),
@@ -551,87 +643,40 @@ Page({
     } catch (error) {}
   },
   quotaData(result) {
+    const ordinaryTrialRemaining = Math.max(0, Math.floor(Number(result && result.ordinaryTrialRemaining) || 0));
+    const remaining = Math.max(0, Math.floor(Number(result && result.remaining) || 0));
+    const darkFundUnlimited = result && result.darkFundUnlimited === true;
+    const serviceExpireText = formatExpiryDate(result && result.serviceExpireAt);
+    const closeQueryButtonText = !darkFundUnlimited && remaining > 0
+      ? `查询资金流向（剩余${remaining}次）`
+      : '查询资金流向';
     return {
-      remaining: Number(result && result.remaining) || 0,
-      ordinaryTrialRemaining: Number(result && result.ordinaryTrialRemaining) || 0,
+      darkFundUnlimited,
+      rewardedAdExempt: result && result.rewardedAdExempt === true,
+      remaining,
+      ordinaryTrialRemaining,
+      closeQueryButtonText,
+      closeQueryExpanded: closeQueryButtonText !== '查询资金流向',
       expiringRemaining: Number(result && result.expiringRemaining) || 0,
       permanentRemaining: Number(result && result.permanentRemaining) || 0,
       quotaExpiryText: formatExpiryDate(result && result.quotaExpiresAt),
+      serviceExpireText,
       closeMonthlyActive: result && result.closeMonthlyActive === true,
       closeDailyLimit: result && result.closeDailyLimit === 0 ? 0 : 99,
       closeMonthlyExpiryText: formatExpiryDate(result && result.closeMonthlyExpireAt),
       goldActive: result && result.goldActive === true,
-      goldExpiryText: formatExpiryDate(result && result.goldExpireAt),
       goldDarkFundAvailable: result && result.goldDarkFundAvailable === true,
       decisionPioneerEnabled: result && result.decisionPioneerEnabled === true,
       darkFundEnabled: result && result.darkFundEnabled === true,
     };
   },
-  openSinglePurchase() {
-    if (this.data.purchasing) return;
-    if (!store.isLogin()) return wx.navigateTo({ url: '/pages/login/login' });
-    this.setData({ purchasing: true });
-    let orderId = '';
-    confirmPurchase('暗盘单次查询', '¥0.20', '充值次数或包月更划算：10次1元，7天14元，包月29.9元（含30天金手指）。')
-      .then((confirmed) => {
-        if (!confirmed) return null;
-        wx.showLoading({ title: '创建订单', mask: true });
-        return api.createDarkFundPurchaseOrder();
-      })
-      .then((order) => {
-        if (!order) return null;
-        wx.hideLoading();
-        orderId = String(order && order.orderId || '');
-        if (!orderId || !order.payment) throw new Error('支付订单创建失败');
-        return new Promise((resolve, reject) => wx.requestPayment({
-          ...order.payment,
-          success: resolve,
-          fail: reject,
-        }));
-      })
-      .then(() => {
-        if (!orderId) return null;
-        wx.showLoading({ title: '确认到账', mask: true });
-        return api.getDarkFundPurchaseOrder(orderId);
-      })
-      .then((result) => {
-        if (!orderId) return;
-        wx.hideLoading();
-        if (!result || result.status !== 'SUCCESS') {
-          return wx.showModal({ title: '支付处理中', content: '支付结果正在确认，请稍后重新进入页面查看次数。', showCancel: false });
-        }
-        if (result.user) store.setUser(result.user);
-        this.setData({ ...this.quotaData(result) });
-        wx.showModal({ title: '购买成功', content: '已增加1次长期有效暗盘查询。', showCancel: false });
-      })
-      .catch((error) => {
-        wx.hideLoading();
-        const message = this.errorText(error);
-        if (/cancel/i.test(message) || /取消/.test(message)) return;
-        wx.showModal({ title: '支付失败', content: message || '请稍后再试', showCancel: false });
-      })
-      .finally(() => this.setData({ purchasing: false }));
-  },
-  openTopupModal() {
-    if (!store.isLogin()) return wx.navigateTo({ url: '/pages/login/login' });
-    this.setData({ topupVisible: true });
-  },
-  closeTopupModal() {
-    if (!this.data.purchasing) this.setData({ topupVisible: false });
-  },
-  selectTopupSku(e) {
-    if (this.data.purchasing) return;
-    const sku = String(e.currentTarget.dataset.sku || '');
-    if (this.data.topupSkus.some((item) => item.sku === sku)) this.setData({ selectedTopupSku: sku });
-  },
   purchaseTopup() {
     if (this.data.purchasing) return;
-    const product = this.data.topupSkus.find((item) => item.sku === this.data.selectedTopupSku);
-    if (!product) return wx.showToast({ title: '请选择加油包', icon: 'none' });
+    if (!store.isLogin()) return wx.navigateTo({ url: '/pages/login/login' });
     this.setData({ purchasing: true });
     let orderId = '';
     wx.showLoading({ title: '创建订单', mask: true });
-    api.createDarkFundTopupOrder(product.sku)
+    return api.createDarkFundTopupOrder('dark_fund_10')
       .then((order) => {
         wx.hideLoading();
         orderId = String(order && order.orderId || '');
@@ -652,8 +697,8 @@ Page({
           return wx.showModal({ title: '支付处理中', content: '支付结果正在确认，请稍后重新进入页面查看次数。', showCancel: false });
         }
         if (result.user) store.setUser(result.user);
-        this.setData({ topupVisible: false, ...this.quotaData(result) });
-        return this.loadTradeDate().then(() => wx.showToast({ title: product.days ? `${product.days}天套餐已开通` : `已到账${result.creditedQuota || product.times}次`, icon: 'success' }));
+        this.setData(this.quotaData(result));
+        return this.loadTradeDate().then(() => wx.showToast({ title: `已到账${result.creditedQuota || 10}次`, icon: 'success' }));
       })
       .catch((error) => {
         wx.hideLoading();
@@ -662,11 +707,6 @@ Page({
         wx.showModal({ title: '支付失败', content: message || '请稍后再试', showCancel: false });
       })
       .finally(() => this.setData({ purchasing: false }));
-  },
-  openTopupEnterpriseWechat() {
-    if (this.data.purchasing) return;
-    this.setData({ topupVisible: false });
-    this.openEnterpriseWechat();
   },
   onUnload() {
     clearTimeout(this._stockSearchTimer);

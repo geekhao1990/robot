@@ -1,15 +1,29 @@
-<view class="tab-bar">
+<view class="tab-bar {{quickVisible ? 'menu-open' : ''}}" style="background-color: #ffffff;">
+  <view class="tab-solid-background" aria-hidden="true"></view>
   <block wx:for="{{list}}" wx:key="text">
     <view
       class="tab-item {{item.plus ? 'plus-item' : ''}} {{item.spacer ? 'spacer-item' : ''}}"
       data-index="{{index}}"
       bindtap="switchTab"
     >
-      <view wx:if="{{item.plus}}" class="plus-btn">＋</view>
+      <view wx:if="{{item.plus}}" class="plus-btn {{quickVisible ? 'is-open' : ''}}" role="button" aria-label="{{quickVisible ? '关闭功能菜单' : '打开功能菜单'}}" aria-expanded="{{quickVisible}}"></view>
       <view wx:elif="{{item.spacer}}" class="tab-spacer"></view>
+      <image wx:elif="{{item.image}}" class="tab-picture" src="{{item.image}}" mode="aspectFit" aria-label="{{item.text}}" />
       <view wx:else class="tab-text {{selected === index ? 'active' : ''}}">
         {{item.text}}
+        <view wx:if="{{item.text === '通知' && unreadLabel}}" class="unread-badge {{unread > 99 ? 'unread-badge-overflow' : ''}}" aria-label="{{unreadLabel}}条未读通知">{{unreadLabel}}</view>
       </view>
     </view>
   </block>
+  <view wx:if="{{quickVisible}}" class="tab-dimmer" catchtap="closeQuickEntry" catchtouchmove="noop"></view>
+</view>
+<view wx:if="{{quickVisible}}" class="quick-mask" catchtap="closeQuickEntry" catchtouchmove="noop">
+  <view class="quick-sheet" catchtap="noop" role="dialog" aria-label="功能菜单">
+    <view class="quick-grid">
+      <view wx:for="{{quickEntries}}" wx:key="id" class="quick-entry" data-id="{{item.id}}" bindtap="chooseQuickEntry">
+        <image class="quick-entry-icon" src="{{item.icon}}" mode="aspectFit" />
+        <view class="quick-entry-label"><text>{{item.title}}</text><text wx:if="{{item.subtitle}}">{{item.subtitle}}</text></view>
+      </view>
+    </view>
+  </view>
 </view>

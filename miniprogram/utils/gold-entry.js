@@ -12,15 +12,11 @@ function openGoldEntry(options = {}) {
         wx.showToast({ title: '金手指入口暂未开放', icon: 'none' });
         return false;
       }
-      const noteId = String((settings && settings.featuredNoteId) || '').trim();
-      if (!noteId) {
-        wx.showToast({ title: '金手指笔记暂未配置', icon: 'none' });
-        return false;
-      }
-      if (typeof options.beforeNavigate === 'function') options.beforeNavigate(noteId);
+      if (typeof options.beforeNavigate === 'function') options.beforeNavigate('');
       return new Promise((resolve) => {
-        wx.navigateTo({
-          url: `/pages/detail/detail?id=${encodeURIComponent(noteId)}&from=${encodeURIComponent(source)}`,
+        const method = typeof getCurrentPages === 'function' && getCurrentPages().length >= 8 ? 'redirectTo' : 'navigateTo';
+        wx[method]({
+          url: `/pages/gold-finger/gold-finger?from=${encodeURIComponent(source)}`,
           success: () => resolve(true),
           fail: (error) => {
             if (typeof options.onNavigateFail === 'function') options.onNavigateFail(error);
@@ -31,7 +27,7 @@ function openGoldEntry(options = {}) {
       });
     })
     .catch(() => {
-      wx.showToast({ title: '金手指笔记暂时无法打开', icon: 'none' });
+      wx.showToast({ title: '金手指暂时无法打开', icon: 'none' });
       return false;
     });
 }

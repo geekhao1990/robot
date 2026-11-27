@@ -2,7 +2,8 @@ const api = require('../../utils/api');
 const store = require('../../utils/store');
 const config = require('../../utils/config');
 const { confirmPurchase } = require('../../utils/payment-ui');
-const { formatCount, fromNow, toast } = require('../../utils/util');
+const { formatCount, fromNow, toast, noteAuthorAvatar } = require('../../utils/util');
+const { usesNoteImagePreload, cachedNoteImage, forgetNoteImage } = require('../../utils/note-image-preload');
 const RISK_DISCLAIMER = '数据来自交易所和互联网公开数据，由本人整理发布，不构成投资建议';
 
 function detailImageHeight(width, height) {
@@ -11,10 +12,20 @@ function detailImageHeight(width, height) {
   return Math.round(750 * ratio);
 }
 
+function isPrivateDarkFundNote(note) {
+  return !!(note && (
+    note.visibility === 'private'
+    || String(note.id || '').startsWith('dark_')
+    || (Array.isArray(note.tags) && note.tags.includes('暗盘资金'))
+  ));
+}
+
 function isDarkFundNote(note) {
   return !!(note && (
-    String(note.id || '').indexOf('dark_') === 0
-    || (Array.isArray(note.tags) && note.tags.indexOf('暗盘资金') >= 0)
+    isPrivateDarkFundNote(note)
+    || note.type === 'dark'
+    || note.category === '暗盘'
+    || note.category === '同花暗盘'
   ));
 }
 
@@ -61,6 +72,9 @@ Page({
     navBarHeight: 44,
     headerHeight: 64,
     note: null,
+    authorAvatar: '',
+    imageSources: [],
+    fastNoteImages: false,
     current: 0,
     swiperHeight: 1000,
     likeText: '0',
@@ -77,7 +91,12 @@ Page({
     followed: false,
     isOwnNote: false,
     inviteCode: '',
+    customerServiceVisible: false,
     resourceModalVisible: false,
+    selectedResource: null,
+    resourceShareText: '',
+    resourceCopied: false,
+    resourceCopying: false,
     resourceOptions: [],
     resourceClaiming: false,
     pageRenderLoading: true,
@@ -122,7 +141,7 @@ Page({
     const authorId = note.authorId || (note.author && note.author.id);
     const user = store.getUser();
     const isOwnNote = !!(user && authorId && user.id === authorId);
-    const canShareNote = !this.data.isDarkFundNote && !!(user && user.official === true);
+    const canShareNote = !isPrivateDarkFundNote(note);
     this.setData({
       isOwnNote,
       canShareNote,
@@ -146,6 +165,10 @@ Page({
       .catch(() => cachedCode || '');
   },
 
+  onAuthorAvatarError(event) {
+    if (event.currentTarget.dataset.avatar === this.data.authorAvatar) this.setData({ authorAvatar: '' });
+  },
+
   loadNote() {
     if (this._loadingNote) return;
     this._loadingNote = true;
@@ -158,8 +181,9 @@ Page({
       }
       let content = String(note.content || '').replace(/\s+$/, '');
       const darkFundNote = isDarkFundNote(note);
-      // 骨架层只等待首屏图片；后续图片继续后台加载，避免多图笔记等待过久。
-      const firstImageIndex = (note.images || []).findIndex(Boolean);
+      const fastNoteImages = usesNoteImagePreload(note);
+      const images = note.images || [];
+      const firstImageIndex = images.findIndex(Boolean);
       const pageImageIndexes = firstImageIndex >= 0 ? [firstImageIndex] : [];
       this._pageImageExpected = new Set(pageImageIndexes);
       this._pageImageSettled = new Set();
@@ -170,23 +194,26 @@ Page({
       const authorId = note.authorId || (note.author && note.author.id);
       const user = store.getUser();
       const isOwnNote = !!(user && authorId && user.id === authorId);
-      const canShareNote = !darkFundNote && !!(user && user.official === true);
+      const canShareNote = !isPrivateDarkFundNote(note);
       this._imageRatios = {};
       this.setData({
         note,
+        authorAvatar: noteAuthorAvatar(note.author && note.author.avatar),
         current: 0,
         swiperHeight: detailImageHeight(1, note.coverRatio || 1.3),
         likeText: formatCount(note.likes),
         collectText: formatCount(note.collects),
         timeText: fromNow(note.time),
         isDarkFundNote: darkFundNote,
+        fastNoteImages,
+        imageSources: fastNoteImages ? images.map(cachedNoteImage) : images,
         canShareNote,
         darkParagraphs: darkFundNote ? darkArticleParagraphs(note, content) : [],
         resourceLabel: darkFundNote ? '查询暗盘' : (note.type === 'gold' ? '查看金手指' : '点击领取'),
         articleAdLoadFailed: false,
         isOwnNote,
         followed: !isOwnNote && store.isFollowed(authorId),
-        pageRenderLoading: pageImageIndexes.length > 0,
+        pageRenderLoading: !fastNoteImages && pageImageIndexes.length > 0,
       }, () => {
         if (!canShareNote && wx.hideShareMenu) {
           wx.hideShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
@@ -225,7 +252,15 @@ Page({
     this.settlePageImage(Number(e.currentTarget.dataset.index), false);
   },
   onPageImageError(e) {
-    this.settlePageImage(Number(e.currentTarget.dataset.index), true);
+    const { index, url, src } = e.currentTarget.dataset;
+    const current = this.data.imageSources[index];
+    if (src && src !== current) return;
+    if (url && current && current !== url) {
+      forgetNoteImage(url);
+      this.setData({ [`imageSources[${index}]`]: url });
+      return;
+    }
+    this.settlePageImage(Number(index), true);
   },
   settlePageImage(index, failed) {
     if (!this._pageImageExpected || !this._pageImageExpected.has(index)) return;
@@ -250,11 +285,13 @@ Page({
     });
   },
   onNoteImageTap(e) {
+    if (this.data.isDarkFundNote || ['暗盘','同花暗盘'].includes(this.data.note?.category) || this.data.note?.type === 'dark') return this.openDarkQuery();
     if (this.data.note && this.data.note.type === 'gold' && Number(e.currentTarget.dataset.index) === 0) {
       return this.openGoldFeature();
     }
     wx.previewImage({ current: e.currentTarget.dataset.url, urls: this.data.note.images });
   },
+  openDarkQuery() { wx.navigateTo({url:'/pages/dark-funds/dark-funds'}); },
   onLike() {
     if (!store.isLogin()) return this.requireLogin();
     const note = this.data.note;
@@ -280,16 +317,14 @@ Page({
     toast(followed ? '已关注' : '已取消关注');
   },
   onGetResource() {
+    if (this.data.resourceClaiming) return;
+    if (this.data.note && this.data.note.isLiveCourse && (!this.data.note.livePlaybackAvailable || !this.data.note.hasResource)) return;
     if (!store.isLogin()) return this.requireLogin();
-    if (this.data.isDarkFundNote) {
+    if (this.data.isDarkFundNote || ['暗盘','同花暗盘'].includes(this.data.note?.category) || this.data.note?.type === 'dark') {
       return wx.navigateTo({ url: '/pages/dark-funds/dark-funds' });
     }
     if (this.data.note && this.data.note.type === 'gold') return this.openGoldFeature();
-    if (this.data.note && this.data.note.isLiveCourse) {
-      if (!this.data.note.hasResource) return wx.showModal({title:'课程回放尚未就绪',content:'回放上传并回填网盘链接后即可领取，请稍后再来查看。',showCancel:false});
-      return this.handleGetResource(this.data.note.free === true);
-    }
-    if (this.data.note && this.data.note.type === 'course' && this.data.note.free !== true) {
+    if (this.data.note && this.data.note.free !== true) {
       return this.handlePaidCourseResource();
     }
     return this.handleGetResource(false);
@@ -300,53 +335,10 @@ Page({
     this._goldTabEntryLoading = false;
   },
   hasGoldAccess(user) {
-    return !!(user && (user.goldAccess || Number(user.goldExpire) > Date.now()));
+    return !!user;
   },
   purchaseGoldAccess(onSuccess) {
-    let orderId = '';
-    return confirmPurchase('金手指会员（360天）', '¥99.00')
-      .then((confirmed) => {
-        if (!confirmed) return null;
-        wx.showLoading({ title: '创建订单', mask: true });
-        return api.createGoldPurchaseOrder();
-      })
-      .then((order) => {
-        if (!order) return null;
-        wx.hideLoading();
-        orderId = String(order && order.orderId || '');
-        if (!orderId || !order.payment) throw new Error('支付订单创建失败');
-        return new Promise((resolve, reject) => wx.requestPayment({
-          ...order.payment,
-          success: resolve,
-          fail: reject,
-        }));
-      })
-      .then(() => {
-        if (!orderId) return null;
-        wx.showLoading({ title: '确认开通', mask: true });
-        return api.getGoldPurchaseOrder(orderId);
-      })
-      .then((result) => {
-        if (!orderId) return;
-        wx.hideLoading();
-        if (!result || result.status !== 'SUCCESS') {
-          return wx.showModal({
-            title: '支付处理中',
-            content: '支付结果正在确认，请稍后重新点击“查看金手指”。',
-            showCancel: false,
-          });
-        }
-        if (result.user) store.setUser(result.user);
-        wx.showToast({ title: '金手指已开通', icon: 'success', duration: 1400 });
-        return onSuccess();
-      })
-      .catch((error) => {
-        wx.hideLoading();
-        const message = String((error && (error.errMsg || (error.data && error.data.error) || error.message)) || '请稍后再试');
-        if (/cancel/i.test(message) || /取消/.test(message)) return;
-        return wx.showModal({ title: '支付失败', content: message, showCancel: false });
-      })
-      .finally(() => this.releaseResourceClaim());
+    return this.requireLogin();
   },
   handlePaidCourseResource() {
     if (this._resourceClaiming) return;
@@ -358,8 +350,11 @@ Page({
     return store.syncMe()
       .then((user) => {
         wx.hideLoading();
-        if (this.hasGoldAccess(user)) return this.showResource();
-        return this.purchaseGoldAccess(() => this.showResource());
+        const access = require('../../utils/paid-access');
+        // 收费课程凭课程会员权益直接领取；免费课程仍走激励广告。
+        const claim = () => this.showResource();
+        if (access.active(user, 'course')) return claim();
+        return access.ensureAccess('course').then(allowed => allowed ? claim() : undefined);
       })
       .catch((error) => {
         wx.hideLoading();
@@ -367,16 +362,19 @@ Page({
         if (error && error.statusCode === 401) return this.requireLogin();
         toast('权益验证失败，请稍后重试');
       })
-      .finally(() => this.releaseResourceClaim());
+      .finally(() => { if (!this._rewardedAdComplete && !this._rewardedAdShowing) this.releaseResourceClaim(); });
   },
-  handleGetResource(skipAd = false) {
+  handleGetResource() {
     const note = this.data.note;
     if (this._resourceClaiming) return;
     if (!note.hasResource) return toast('管理员尚未配置获取地址');
     this._resourceClaiming = true;
     this.setData({ resourceClaiming: true });
-    if (skipAd) return this.showResource().finally(() => this.releaseResourceClaim());
-    return this.showRewardedAd(() => this.showResource().finally(() => this.releaseResourceClaim()));
+    return store.syncMe().then(user => {
+      const claim = () => this.showResource().finally(() => this.releaseResourceClaim());
+      if (require('../../utils/access-policy').rewardedAdExempt(user)) return claim();
+      return this.showRewardedAd(claim);
+    }).catch(() => { this.releaseResourceClaim(); toast('权益验证失败，请稍后重试'); });
   },
   releaseResourceClaim() {
     this._resourceClaiming = false;
@@ -386,7 +384,7 @@ Page({
     const fallbackId = String(config[settingsKey] || '').trim();
     return api.getAppSettings().then(
       (settings) => {
-        if (!settings || settings.rewardedAdEnabled !== true) return onComplete();
+        if (!settings || settings.rewardedAdEnabled !== true) { this.releaseResourceClaim(); return this.showRewardedAdError({message:'激励广告暂未开启，请稍后领取'}); }
         const adUnitId = String((settings && settings[settingsKey]) || fallbackId).trim();
         return this.openRewardedAd(adUnitId, onComplete);
       },
@@ -421,8 +419,8 @@ Page({
         const complete = this._rewardedAdComplete;
         this._rewardedAdComplete = null;
         this._rewardedAdShowing = false;
-        // 旧基础库不返回 res；少数客户端返回空对象。只有明确返回 false 才视为中途退出。
-        if (!res || res.isEnded !== false) {
+        // 只有 SDK 明确确认完整播放才允许领取，缺失结果也不放行。
+        if (res && res.isEnded === true) {
           if (complete) complete();
           else this.releaseResourceClaim();
           return;
@@ -513,8 +511,17 @@ Page({
     });
   },
   closeResourceModal() {
-    this.setData({ resourceModalVisible: false });
+    this._resourceDialogVersion = (this._resourceDialogVersion || 0) + 1;
+    this.setData({ resourceModalVisible: false, selectedResource: null, resourceShareText: '', resourceCopied: false, resourceCopying: false });
   },
+  openCustomerService() {
+    this.setData({ customerServiceVisible: true });
+  },
+
+  closeCustomerService() {
+    this.setData({ customerServiceVisible: false });
+  },
+
   noop() {},
   onArticleAdError() {
     this.setData({ articleAdLoadFailed: true });
@@ -526,21 +533,58 @@ Page({
   },
   presentResource(resource) {
     if (!resource || !resource.url) return;
+    if (resource.provider === 'quark') {
+      const title=String(this.data.note && this.data.note.title || '').trim() || '课程回放';
+      const resourceShareText=`我用夸克网盘给你分享了${title}，点击链接或复制整段内容，打开「夸克APP」即可获取。\n链接：${resource.url}`;
+      this._resourceDialogVersion = (this._resourceDialogVersion || 0) + 1;
+      this.setData({ resourceModalVisible: true, selectedResource: resource, resourceShareText, resourceCopied: false, resourceCopying: false });
+      return;
+    }
     wx.showModal({
       title: `${resource.name}领取`,
-      content: `点击“复制链接”后，请打开${resource.name} App，粘贴链接领取并保存到自己的网盘。\n\n${resource.url}`,
+      content: `第1步：复制链接地址\n点击下方“复制链接”。\n\n第2步：打开${resource.name}\n切换到${resource.name} App，识别链接并保存文件。\n\n${resource.url}`,
       confirmText: '复制链接', cancelText: '取消', confirmColor: resource.provider === 'quark' ? '#2864ff' : '#1677ff',
       success: result => { if (result.confirm) this.copyResource(resource); },
     });
   },
+  copySelectedResource() {
+    if (this.data.resourceCopying || !this.data.selectedResource) return;
+    this.copyResource(this.data.selectedResource);
+  },
   copyResource(resource) {
+    const isQuark = resource.provider === 'quark';
+    const version = this._resourceDialogVersion;
+    if (isQuark) this.setData({ resourceCopying: true });
     wx.setClipboardData({
-      data: resource.url,
+      data: isQuark && this.data.resourceShareText ? this.data.resourceShareText : resource.url,
       success: () => {
+        if (isQuark) {
+          if (version === this._resourceDialogVersion && this.data.resourceModalVisible) this.setData({ resourceCopied: true, resourceCopying: false });
+          return;
+        }
         this.closeResourceModal();
-        wx.showModal({ title: '链接已复制', content: `1. 打开${resource.name} App。\n2. 根据识别提示打开链接；未识别时，请在浏览器地址栏粘贴链接打开。\n3. 保存到自己的网盘后观看。\n\n如未安装，请先到应用商店下载${resource.name}。`, showCancel: false, confirmText: '我知道了', confirmColor: '#2864ff' });
+        wx.showModal({ title: '第1步已完成：链接已复制', content: `第2步：打开${resource.name}\n请切换到${resource.name} App，按链接识别提示保存文件。\n\n没有识别提示？将链接粘贴到浏览器打开。\n未安装？先到应用商店搜索“${resource.name}”下载安装。`, showCancel: false, confirmText: '我知道了', confirmColor: '#2864ff' });
       },
-      fail: () => toast('复制失败，请重试'),
+      fail: () => {
+        if (isQuark && version !== this._resourceDialogVersion) return;
+        if (isQuark) this.setData({ resourceCopying: false });
+        toast('复制失败，请重试');
+      },
+    });
+  },
+  sharePrivateNoteImage() {
+    const note = this.data.note;
+    if (!isPrivateDarkFundNote(note)) return;
+    const image = (note.images || []).find(Boolean);
+    if (!image) return toast('暂无可分享的资金图');
+    wx.getImageInfo({
+      src: image,
+      success: ({ path }) => {
+        const preview = () => wx.previewImage({ current: path, urls: [path] });
+        if (typeof wx.showShareImageMenu !== 'function') return preview();
+        wx.showShareImageMenu({ path, fail: preview });
+      },
+      fail: () => toast('资金图加载失败，请稍后再试'),
     });
   },
   onShareAppMessage() {

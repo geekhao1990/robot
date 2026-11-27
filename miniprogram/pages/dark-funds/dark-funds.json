@@ -1,5 +1,10 @@
 {
-  "navigationBarTitleText": "同花顺暗盘",
-  "enablePullDownRefresh": true,
-  "backgroundTextStyle": "dark"
+  "navigationBarTitleText": "同花暗盘",
+  "enablePullDownRefresh": false,
+  "backgroundTextStyle": "dark",
+  "usingComponents": {
+    "module-links": "/components/module-links/index",
+    "persistent-tab-bar": "/custom-tab-bar/index",
+    "page-refresher": "/components/page-refresher/index"
+  }
 }

@@ -1,3 +1,4 @@
+<page-refresher id="page-refresher" bindrefresh="onUnifiedRefresh" tabbar="{{false}}">
 <view class="page">
   <view class="order-head">
     <view><view class="head-title">我的订单</view><view class="head-subtitle">共 {{total}} 笔支付订单</view></view>
@@ -27,3 +28,4 @@
     </view>
   </block>
 </view>
+</page-refresher>

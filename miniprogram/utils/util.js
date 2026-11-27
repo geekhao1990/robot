@@ -35,4 +35,9 @@ function refreshTabBar(page, index) {
   }
 }
 
-module.exports = { formatCount, fromNow, toast, refreshTabBar };
+function noteAuthorAvatar(value) {
+  const url = typeof value === 'string' ? value.trim() : '';
+  return /(?:^|\/)niulai-logo\.png(?:[?#]|$)/i.test(url) ? '' : url;
+}
+
+module.exports = { formatCount, fromNow, toast, refreshTabBar, noteAuthorAvatar };

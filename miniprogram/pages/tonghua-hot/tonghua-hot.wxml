@@ -1,0 +1,37 @@
+<page-refresher id="page-refresher" bindrefresh="onUnifiedRefresh">
+<view class="hot-page">
+  <view class="tabs"><view wx:for="{{tabs}}" wx:key="*this" class="tab {{tab === index ? 'active' : ''}}" data-index="{{index}}" bindtap="switchTab">{{item}}</view></view>
+  <view class="date">数据日期：{{date || '—'}}</view>
+  <view wx:if="{{loading}}" class="empty">正在获取同花热点…</view>
+  <view wx:elif="{{error}}" class="empty retry" bindtap="load">{{error}}</view>
+  <block wx:else>
+    <view wx:if="{{tab !== 2 && !events.length || tab === 2 && !blocks.length}}" class="empty">暂无数据</view>
+    <view wx:for="{{tab === 2 ? blocks : events}}" wx:key="index" class="card">
+      <view data-id="{{tab === 2 ? item.code : item.eventId}}" bindtap="select">
+        <view class="heading"><text class="rank">{{index + 1}}</text><text class="title">{{tab === 2 ? item.name : tab === 1 ? (item.investmentDirection || item.title) : item.title}}</text><text wx:if="{{tab === 2}}" class="{{item.color}}">{{item.change}}</text></view>
+        <block wx:if="{{tab === 2}}"><view class="meta">涨停 {{item.limit_up_num}} 家 · 连板 {{item.continuous_plate_num}} · {{item.high}} · 第 {{item.days}} 天</view></block>
+        <block wx:else>
+          <view class="meta">热度 {{item.heat}}<text wx:if="{{tab === 0}}"> · {{item.investmentDirection}}</text></view>
+          <view wx:if="{{tab === 1}}" class="concepts">{{item.concepts}}</view>
+          <view wx:if="{{tab === 1}}" class="meta">{{item.title}}</view>
+          <view wx:if="{{item.lead}}" class="lead">领涨股 {{item.lead.name}} <text class="{{item.lead.color}}">{{item.lead.change}}</text></view>
+        </block>
+        <view class="expand">{{selected === (tab === 2 ? item.code : item.eventId) ? '收起' : '查看详情与成分股'}}</view>
+      </view>
+      <view wx:if="{{selected === (tab === 2 ? item.code : item.eventId)}}" class="detail">
+        <view wx:if="{{detailLoading}}" class="empty">正在加载详情…</view>
+        <view wx:elif="{{detailError}}" class="empty retry" bindtap="retryDetail">{{detailError}}</view>
+        <block wx:else>
+          <view wx:if="{{summary}}" class="summary">{{summary}}</view>
+          <view class="chips"><view wx:for="{{chips}}" wx:for-item="group" wx:key="id" class="chip {{chip === group.id ? 'chosen' : ''}}" data-id="{{group.id}}" bindtap="chooseChip">{{group.name}}<text wx:if="{{group.change}}" class="{{group.color}}"> {{group.change}}</text></view></view>
+          <view wx:for="{{stocks}}" wx:for-item="stock" wx:key="code" class="stock"><view class="stock-head"><text>{{stock.name}} <text class="code">{{stock.code}}</text></text><text class="{{stock.color}}">{{stock.change}}</text></view><view wx:if="{{stock.high || stock.reason}}" class="meta">{{stock.high}} {{stock.reason}}</view></view>
+          <view wx:if="{{!stocks.length}}" class="empty">暂无成分股</view>
+        </block>
+      </view>
+    </view>
+  </block>
+  <module-links current="hot" />
+  <view class="foot">数据仅供参考，请勿作为投资依据。</view>
+</view>
+</page-refresher>
+<persistent-tab-bar />

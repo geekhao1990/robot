@@ -1,6 +1,7 @@
 const api = require('../../utils/api');
 const { openGoldEntry } = require('../../utils/gold-entry');
 const store = require('../../utils/store');
+const { refreshTabBar } = require('../../utils/util');
 
 function formatTime(timestamp) {
   const value = Number(timestamp) || 0;
@@ -14,14 +15,15 @@ function formatTime(timestamp) {
   return `${date.getMonth() + 1}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-const ICON_TEXT = {
-  followed_note: '文',
-  dark_recharge: '充',
-  dark_ready: '暗',
-  gold_changed: '金',
+const MESSAGE_ICONS = {
+  followed_note: '/images/market-orders.svg',
+  dark_recharge: '/images/market-dark.svg',
+  dark_ready: '/images/market-dark.svg',
+  gold_changed: '/images/market-gold.svg',
 };
 
 Page({
+  onUnifiedRefresh() { return require('../../utils/page-refresh').refreshPage(this); },
   data: {
     loading: true,
     list: [],
@@ -29,22 +31,26 @@ Page({
     page: 1,
     totalPages: 1,
     total: 0,
+    error: '',
   },
 
-  onLoad() {
+  onShow() {
+    refreshTabBar(this, 3);
     if (!store.isLogin()) return wx.redirectTo({ url: '/pages/login/login' });
     this.load();
   },
 
   load(page = 1) {
-    if (this.data.loading && this._loadedOnce) return Promise.resolve();
-    this.setData({ loading: true });
-    return api.getSystemNotifications(page)
+    if (this._loadingPromise) return this._loadingPromise;
+    this.setData({ loading: true, error: '' });
+    this._loadingPromise = api.getSystemNotifications(page)
       .then((result) => {
         const list = ((result && result.list) || []).map((item) => ({
           ...item,
           unread: !Number(item.readAt),
-          iconText: ICON_TEXT[item.type] || '信',
+          icon: MESSAGE_ICONS[item.type] || '/images/notification.svg',
+          title: item.type === 'gold_changed' ? '金手指阴阳谱' : item.title,
+          content: item.type === 'gold_changed' ? '金手指数据已发生变化，请及时查看' : item.content,
           timeText: formatTime(item.createdAt),
         }));
         this._loadedOnce = true;
@@ -55,15 +61,24 @@ Page({
           totalPages: Number(result && result.totalPages) || 1,
           total: Number(result && result.total) || 0,
         });
+        this.updateUnreadBadge();
       })
-      .catch(() => wx.showToast({ title: '消息加载失败', icon: 'none' }))
-      .finally(() => this.setData({ loading: false }));
+      .catch(() => this.setData({ error: '通知暂时未能加载，请重试' }))
+      .finally(() => { this._loadingPromise = null; this.setData({ loading: false }); });
+    return this._loadingPromise;
   },
+
+  onPullDownRefresh() { return this.load(this.data.page).finally(() => wx.stopPullDownRefresh()); },
+  retry() { return this.load(this.data.page); },
 
   changePage(e) {
     const page = Number(e.currentTarget.dataset.page);
     if (!Number.isInteger(page) || page < 1 || page > this.data.totalPages || page === this.data.page) return;
     this.load(page);
+  },
+  updateUnreadBadge() {
+    const tabBar = this.getTabBar && this.getTabBar();
+    if (tabBar && tabBar.setUnread) tabBar.setUnread(this.data.unread);
   },
 
   openGoldNote(item) {
@@ -91,6 +106,7 @@ Page({
         unread: Number(result && result.unread) || 0,
         list: this.data.list.map((entry) => entry.id === item.id ? { ...entry, unread: false } : entry),
       });
+      this.updateUnreadBadge();
       navigate();
     }).catch(navigate);
   },

@@ -3,6 +3,7 @@ const store = require('../../utils/store');
 const config = require('../../utils/config');
 const { refreshTabBar } = require('../../utils/util');
 const { openGoldEntry } = require('../../utils/gold-entry');
+const { profileEntries } = require('../../utils/function-entries');
 
 Page({
   data: {
@@ -11,21 +12,18 @@ Page({
     user: null,
     loggedIn: false,
     tabs: ['收藏', '赞过'],
+    functionEntries: profileEntries(),
     tabIndex: 0,
     currentNotes: [], left: [], right: [],
     emptyText: '还没有收藏的笔记',
     editingProfile: false,
+    avatarPreviewVisible: false,
     savingProfile: false,
-    draftName: '',
-    draftAvatar: '',
     draftPassword: '',
     giftCode: '',
     redeemingGift: false,
     giftModalVisible: false,
-    serviceQrVisible: false,
-    serviceQrTitle: '',
-    serviceQrDescription: '',
-    serviceQrImage: '',
+    customerServiceVisible: false,
     entitlements: [],
     refreshing: false,
     refreshReady: false,
@@ -44,6 +42,7 @@ Page({
       const bottomId = String((settings && settings.profileBottomAdUnitId) || config.profileBottomAdUnitId || '');
       this.setData({
         reviewModeEnabled: settings && settings.reviewModeEnabled === true,
+        functionEntries: profileEntries(settings),
         goldEntryNoteId: String((settings && settings.featuredNoteId) || '').trim(),
         profileBottomAdUnitId: /^adunit-/i.test(bottomId) ? bottomId : '',
         profileBottomAdLoadFailed: false,
@@ -52,20 +51,29 @@ Page({
     });
   },
   onShow() {
-    refreshTabBar(this, 2);
+    refreshTabBar(this, 4);
     this.loadGoldEntrySettings();
     if (this._returningFromDetail) {
       this._returningFromDetail = false;
       this.showProfileInterstitialAd();
       return;
     }
-    this.refreshProfile();
+    this.refreshProfile().finally(() => this.consumePendingProfileAction());
     this.showProfileInterstitialAd();
+  },
+  consumePendingProfileAction() {
+    const app = getApp();
+    const action = app.globalData.pendingProfileAction;
+    if (!action) return;
+    delete app.globalData.pendingProfileAction;
+    if (action === 'gift') this.openGiftModal();
+    if (action === 'service') this.openCustomerService();
   },
   loadGoldEntrySettings() {
     return api.getAppSettings().then((settings) => {
       this.setData({
         reviewModeEnabled: settings && settings.reviewModeEnabled === true,
+        functionEntries: profileEntries(settings),
         goldEntryNoteId: String((settings && settings.featuredNoteId) || '').trim(),
       });
     }).catch(() => {});
@@ -139,26 +147,46 @@ Page({
     const now = Date.now();
     const serviceActive = user.serviceActive || Number(user.serviceExpire) > now;
     if (serviceActive) return [{ type: 'service', name: user.servicePlan === 'service_year' ? '服务包年卡' : '服务包' }];
-    return Number(user.goldExpire) > now ? [{ type: 'gold', name: '金手指' }] : [];
+    return [];
   },
-  openGiftModal() { this.setData({ giftModalVisible: true, serviceQrVisible: false }); },
+  openGiftModal() { this.setData({ giftModalVisible: true, customerServiceVisible: false }); },
   closeGiftModal() {
     if (!this.data.redeemingGift) this.setData({ giftModalVisible: false });
   },
   noop() {},
-  openEnterpriseWechat() {
-    this.setData({
-      serviceQrVisible: true,
-      serviceQrTitle: '加企微领暗盘',
-      serviceQrDescription: '长按或扫码添加企业微信，领取暗盘查询',
-      serviceQrImage: '/images/enterprise-wechat.jpg',
+  showEntryPending() { wx.showToast({ title: '入口待配置', icon: 'none' }); },
+  onFunctionEntry(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!this.data.functionEntries.some(item => item.id === id)) return;
+    if (id === 'dark') return this.goDarkFunds();
+    if (id === 'hot') return wx.navigateTo({ url: '/pages/tonghua-hot/tonghua-hot' });
+    if (id === 'rank') return wx.navigateTo({ url: '/pages/dark-funds/dark-funds?tab=ranking' });
+    if (id === 'calendar') return wx.navigateTo({ url: '/pages/market-board/market-board?board=calendar' });
+    if (id === 'gold') return this.goGoldNote();
+    if (id === 'video') return this.goLiveCourses();
+    if (id === 'service') return this.openCustomerService();
+    if (id === 'gift') return this.openGiftModal();
+    if (id === 'orders') return this.goOrderCenter();
+    this.showEntryPending();
+  },
+  goLiveCourses() {
+    const app = getApp();
+    app.globalData.pendingFeedTab = 'live';
+    wx.switchTab({
+      url: '/pages/index/index',
+      success: () => {
+        const pages = getCurrentPages();
+        const page = pages[pages.length - 1];
+        if (page && typeof page.consumeFeedIntent === 'function') page.consumeFeedIntent();
+      },
+      fail: () => {
+        delete app.globalData.pendingFeedTab;
+        wx.showToast({ title: '页面打开失败，请重试', icon: 'none' });
+      },
     });
   },
-  closeServiceQr() { this.setData({ serviceQrVisible: false }); },
-  previewServiceQr() {
-    const image = this.data.serviceQrImage;
-    if (image) wx.previewImage({ current: image, urls: [image] });
-  },
+  openCustomerService() { this.setData({ customerServiceVisible: true }); },
+  closeCustomerService() { this.setData({ customerServiceVisible: false }); },
   onGiftCodeInput(e) { this.setData({ giftCode: e.detail.value }); },
   redeemGift() {
     if (this.data.redeemingGift) return;
@@ -216,16 +244,17 @@ Page({
     if (!user) return this.goLogin();
     this.setData({
       editingProfile: true,
-      draftName: user.name || '',
-      draftAvatar: user.avatar || '',
       draftPassword: '',
     });
   },
+  openAvatarPreview() {
+    if (this.data.user?.avatar) this.setData({ avatarPreviewVisible: true });
+  },
+  closeAvatarPreview() {
+    this.setData({ avatarPreviewVisible: false });
+  },
   closeProfileEditor() {
     if (!this.data.savingProfile) this.setData({ editingProfile: false });
-  },
-  onNameInput(e) {
-    this.setData({ draftName: e.detail.value });
   },
   onPasswordInput(e) {
     this.setData({ draftPassword: e.detail.value });
@@ -238,26 +267,16 @@ Page({
       success: () => wx.showToast({ title: 'ID已复制', icon: 'success' }),
     });
   },
-  onChooseAvatar(e) {
-    const avatarUrl = e.detail && e.detail.avatarUrl;
-    if (avatarUrl) this.setData({ draftAvatar: avatarUrl });
-  },
   saveProfile() {
     if (this.data.savingProfile) return;
-    const name = String(this.data.draftName || '').trim();
-    const avatar = String(this.data.draftAvatar || '').trim();
     const password = String(this.data.draftPassword || '');
-    if (!avatar) return wx.showToast({ title: '请先选择头像', icon: 'none' });
-    if (!name) return wx.showToast({ title: '请输入昵称', icon: 'none' });
     if (password) {
       if (password.length < 6) return wx.showToast({ title: '密码至少6位', icon: 'none' });
       if (password.length > 64) return wx.showToast({ title: '密码最多64位', icon: 'none' });
     }
     this.setData({ savingProfile: true });
     wx.showLoading({ title: '保存中' });
-    const upload = /^https?:\/\//i.test(avatar) ? Promise.resolve(avatar) : api.uploadImage(avatar);
-    upload
-      .then((avatarUrl) => store.updateProfile({ name, avatar: avatarUrl, password, confirmPassword: password }))
+    store.updateProfile({ password, confirmPassword: password })
       .then((user) => {
         this.setData({ user, editingProfile: false });
         wx.hideLoading();
@@ -288,13 +307,14 @@ Page({
   },
   goMessageCenter() {
     if (!store.isLogin()) return this.goLogin();
-    wx.navigateTo({ url: '/pages/message-center/message-center' });
+    wx.switchTab({ url: '/pages/message-center/message-center' });
   },
   goOrderCenter() {
     if (!store.isLogin()) return this.goLogin();
     wx.navigateTo({ url: '/pages/order-center/order-center' });
   },
   onLogout() {
+    this.setData({ editingProfile: false });
     wx.showModal({ title: '提示', content: '确定要退出登录吗？', success: (res) => { if (res.confirm) { store.logout(); this.onShow(); } } });
   },
   onProfileScroll(e) {

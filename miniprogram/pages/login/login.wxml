@@ -1,9 +1,6 @@
 <view class="page">
   <view class="wx-box">
-    <view class="default-avatar">
-      <view class="avatar-head"></view>
-      <view class="avatar-body"></view>
-    </view>
+    <image class="default-avatar" src="/images/login-day-01.jpg" mode="aspectFill" />
     <view class="wx-tip">{{loginTip}}</view>
   </view>
 

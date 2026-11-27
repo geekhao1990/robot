@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "怎么用",
+  "enablePullDownRefresh": false,
+  "backgroundTextStyle": "dark",
+  "usingComponents": {
+    "page-refresher": "/components/page-refresher/index"
+  }
+}

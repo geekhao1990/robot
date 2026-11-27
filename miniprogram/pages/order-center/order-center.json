@@ -2,5 +2,8 @@
   "navigationBarTitleText": "订单中心",
   "navigationBarBackgroundColor": "#ffffff",
   "navigationBarTextStyle": "black",
-  "enablePullDownRefresh": true
+  "enablePullDownRefresh": false,
+  "usingComponents": {
+    "page-refresher": "/components/page-refresher/index"
+  }
 }

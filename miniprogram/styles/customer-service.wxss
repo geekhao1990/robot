@@ -1,0 +1,8 @@
+.customer-service-mask { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 24rpx; background: rgba(15,23,42,.55); }
+.customer-service-panel { width: 100%; max-width: 680rpx; overflow: hidden; border-radius: 30rpx; background: #fff; box-shadow: 0 20rpx 80rpx rgba(0,0,0,.18); }
+.customer-service-title { font-size: 29rpx; font-weight: 600; line-height: 1.55; color: #182847; }
+.customer-service-close { background: #fff; color: #66748c; margin: 0; padding: 24rpx; line-height: 1.4; font-size: 27rpx; border-top: 1rpx solid #edf0f5; border-radius: 0; }
+.customer-service-close::after { border: 0; }
+.customer-service-body { padding: 36rpx 24rpx 28rpx; text-align: center; }
+.customer-service-qr { display: block; width: 440rpx; max-width: 100%; margin: 24rpx auto 18rpx; }
+.customer-service-tip { color: #66748c; font-size: 24rpx; }

@@ -2,6 +2,7 @@
   "navigationStyle": "custom",
   "disableScroll": true,
   "usingComponents": {
-    "note-card": "/components/note-card/note-card"
+    "note-card": "/components/note-card/note-card",
+    "module-links": "/components/module-links/index"
   }
 }

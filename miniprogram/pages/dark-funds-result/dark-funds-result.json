@@ -1,4 +1,8 @@
 {
   "navigationBarTitleText": "资金流向",
-  "enablePullDownRefresh": false
+  "enablePullDownRefresh": false,
+  "usingComponents": {
+    "module-links": "/components/module-links/index",
+    "persistent-tab-bar": "/custom-tab-bar/index"
+  }
 }

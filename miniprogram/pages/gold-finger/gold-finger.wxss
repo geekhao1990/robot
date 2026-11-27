@@ -1,10 +1,15 @@
 @import "../../styles/gold-finger-table.wxss";
+.history-info{display:flex;align-items:center;justify-content:center;width:56rpx;height:56rpx;margin-right:auto;margin-left:10rpx}
+.one-day-info-glyph{position:relative;width:25rpx;height:25rpx;border:2rpx solid #999;border-radius:50%;box-sizing:border-box}
+.one-day-info-dot,.one-day-info-stem{position:absolute;left:50%;width:3rpx;background:#999;transform:translateX(-50%)}
+.one-day-info-dot{top:4rpx;height:3rpx;border-radius:50%}.one-day-info-stem{top:9rpx;height:9rpx;border-radius:2rpx}
+.market-state{padding:30rpx;text-align:center;font-size:25rpx;color:#8a94a3}
 .page { min-height: 100vh; color: #241b13; background: #f6f3ee; }
 .nav { position: fixed; top: 0; left: 0; right: 0; z-index: 10; background: rgba(255,255,255,.96); border-bottom: 1rpx solid rgba(96,68,32,.08); box-sizing: content-box; }
 .nav-inner { position: relative; display: flex; align-items: center; justify-content: center; padding: 0 28rpx; }
 .back { position: absolute; left: 24rpx; display: flex; align-items: center; justify-content: center; width: 64rpx; height: 64rpx; color: #222; font-size: 58rpx; font-weight: 300; }
 .nav-title { font-size: 32rpx; font-weight: 800; }
-.body { height: 100vh; padding-left: 28rpx; padding-right: 28rpx; padding-bottom: calc(60rpx + env(safe-area-inset-bottom)); box-sizing: border-box; }
+.body { min-height: 100vh; padding-left: 28rpx; padding-right: 28rpx; padding-bottom: calc(60rpx + env(safe-area-inset-bottom)); box-sizing: border-box; }
 .state-box { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 70vh; color: #9a8f82; font-size: 27rpx; }
 .loading-dot { width: 38rpx; height: 38rpx; margin-bottom: 24rpx; border: 5rpx solid #eadfcf; border-top-color: #b98935; border-radius: 50%; animation: rotate .8s linear infinite; }
 @keyframes rotate { to { transform: rotate(360deg); } }
@@ -63,3 +68,16 @@
 .banner-image { display: block; width: 100%; height: 100%; }
 .disclaimer { padding: 24rpx 0 50rpx; color: #aaa095; font-size: 20rpx; text-align: center; }
 .history-reading-note { margin: 24rpx 0 0; color: #8a7864; font-size: 23rpx; line-height: 1.7; text-align: center; }
+/* Independent market overview: neutral surfaces, compact history controls. */
+.page { background: #f6f7f9; color: #242831; }
+.nav { background: #fff; }
+.nav-title { font-weight: 600; }
+.body { padding-left: 24rpx; padding-right: 24rpx; }
+.history-card { margin: 24rpx 0 0; padding: 24rpx 16rpx 0; border: 1rpx solid #eceef2; border-radius: 20rpx; }
+.history-title { padding-left: 12rpx; font-size: 32rpx; font-weight: 600; border-left-width: 6rpx; }
+.history-refresh { min-width: 88rpx; height: 52rpx; padding: 0 18rpx; font-size: 23rpx; font-weight: 500; background: #ff1757; box-shadow: none; }
+.state-box { min-height: 280rpx; color: #8c929c; }
+.disclaimer { padding: 24rpx 0; color: #969ca6; }
+.body { padding-bottom: calc(144rpx + env(safe-area-inset-bottom)); }
+.gold-content-locked { opacity: 0; pointer-events: none; }
+.gold-access-gate { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: #fff; color: #888; padding-top: 120rpx; text-align: center; font-size: 26rpx; }

@@ -1,0 +1,67 @@
+<page-refresher id="page-refresher" bindrefresh="onUnifiedRefresh" bindbottom="onReachBottom" background="{{board === 'calendar' ? '#1e1f2c' : '#f5f5f5'}}">
+<view wx:if="{{paused}}" class="page"><view class="empty">该板块已暂停</view></view>
+<view wx:elif="{{board === 'calendar'}}" class="calendar-page">
+  <view wx:if="{{error}}" class="calendar-empty" bindtap="retry">{{error}} · 点击重试</view>
+  <view wx:if="{{loading && !rows.length}}" class="calendar-empty">正在加载…</view>
+  <block wx:if="{{rows.length}}">
+    <view class="cross-panel">
+      <view class="cross-title">跨题材概念股<text class="cross-tag">题材共振池</text></view>
+      <view wx:for="{{crossStocks}}" wx:key="code" class="cross-row">
+        <view class="calendar-stock-top"><text class="calendar-code">{{item.code}}</text><text class="calendar-stock-name">{{item.name}}</text><text class="calendar-change {{item.color}}">{{item.change}}</text><text wx:if="{{item.score !== ''}}" class="calendar-score">活跃度 {{item.score}}</text></view>
+        <view class="cross-concepts"><text wx:for="{{item.concepts}}" wx:for-item="concept" wx:key="*this" class="cross-concept">{{concept}}</text></view>
+      </view>
+      <view wx:if="{{!crossStocks.length}}" class="calendar-muted">暂无跨题材概念股</view>
+    </view>
+    <view wx:for="{{rows}}" wx:key="id" class="calendar-event" data-id="{{item.id}}" bindtap="expandCalendar">
+      <view class="calendar-event-head"><text class="event-date">{{item.date}}</text><text class="event-title">{{item.name}}</text></view>
+      <view class="calendar-event-body">
+        <view class="calendar-concept-line"><view class="calendar-concept"><text>相关概念：</text><text class="concept-name">{{item.tag || '—'}}</text></view><text class="calendar-toggle">{{collapsed[item.id] ? '展开' : '收起'}} {{collapsed[item.id] ? '⌄' : '⌃'}}</text></view>
+        <block wx:if="{{!collapsed[item.id]}}">
+          <view class="calendar-section-label">龙头个股</view>
+          <view wx:for="{{item.stocks}}" wx:for-item="stock" wx:for-index="stockIndex" wx:key="code" class="calendar-stock">
+            <view class="calendar-stock-top"><text class="calendar-code">{{stock.code}}</text><text class="calendar-stock-name">{{stock.name}}</text><text class="calendar-change {{stock.color}}">{{stock.change}}</text></view>
+            <view class="calendar-stock-bottom"><text wx:if="{{stock.score !== ''}}" class="calendar-score">活跃度 {{stock.score}}</text><view wx:if="{{stock.detail}}" class="analysis-button" role="button" data-id="{{item.id}}" data-index="{{stockIndex}}" catchtap="showAnalysis">解析 ›</view></view>
+          </view>
+          <view wx:if="{{!item.stocks.length}}" class="calendar-muted">暂无相关个股</view>
+          <block wx:if="{{item.industries.length}}"><view class="calendar-section-label">全产业链</view><view wx:for="{{item.industries}}" wx:for-item="industry" wx:key="name" class="calendar-industry"><view class="industry-name">{{industry.name}}</view><view class="industry-stocks"><view wx:for="{{industry.stocks}}" wx:for-item="company" wx:key="code" class="industry-stock"><text class="calendar-code">{{company.code}}</text> {{company.name}}</view></view></view></block>
+        </block>
+      </view>
+    </view>
+    <view wx:if="{{rows.length < count}}" class="calendar-footer">上拉加载更多</view>
+    <view class="calendar-footer">数据仅供参考，请勿作为投资依据。</view>
+  </block>
+  <view wx:if="{{!loading && !error && !rows.length}}" class="calendar-empty">暂无潜伏事件</view>
+  <module-links current="calendar" />
+  <view wx:if="{{analysis}}" class="analysis-mask" catchtap="closeAnalysis" catchtouchmove="noop">
+    <view class="analysis-panel" catchtap="noop"><view class="analysis-header"><view>{{analysis.name}}<text class="calendar-code"> {{analysis.code}}</text></view><view class="analysis-close" bindtap="closeAnalysis" role="button">×</view></view><view class="analysis-subtitle">概念关联解析</view><scroll-view scroll-y class="analysis-content">{{analysis.detail}}</scroll-view><view class="analysis-done" bindtap="closeAnalysis">我知道了</view></view>
+  </view>
+</view>
+<view wx:else class="page">
+  <block>
+    <view class="meta">数据日期 {{date || '—'}}</view>
+    <view wx:if="{{tabs.length}}" class="tabs"><view wx:for="{{tabs}}" wx:key="*this" class="tab {{index === tab ? 'active' : ''}}" bindtap="selectTab" data-index="{{index}}">{{item}}</view></view>
+    <view wx:if="{{error}}" class="empty" bindtap="retry">{{error}} · 点击重试</view>
+    <view wx:if="{{loading}}" class="empty">正在加载…</view>
+    <view wx:if="{{!loading && !error && !rows.length}}" class="empty">暂无数据</view>
+    <block wx:for="{{rows}}" wx:key="id">
+    <view wx:if="{{item.dateHeading}}" class="calendar-date">{{item.dateHeading}}</view>
+    <view class="card" data-id="{{item.id}}" bindtap="expandCalendar">
+      <view class="heading"><view class="name">{{item.name}} <text class="code">{{item.code}}</text></view><text wx:if="{{item.change}}" class="change {{item.color}}">{{item.change}}</text></view>
+      <view wx:if="{{board === 'calendar'}}" class="calendar-meta">
+        <view wx:if="{{item.tag}}" class="badge {{item.color}}">{{item.tag}}</view>
+        <view class="calendar-expand">相关个股 {{item.stocks.length}} 只 · {{expanded === item.id ? '收起' : '展开'}}</view>
+      </view>
+      <view wx:elif="{{item.tag}}" class="badge {{item.color}}">{{item.tag}}</view>
+      <view class="line" wx:for="{{item.lines}}" wx:for-item="line" wx:key="index" wx:if="{{line}}">{{line}}</view>
+      <view wx:if="{{item.link}}" class="link" bindtap="copyNotice" data-url="{{item.link}}">复制公告链接</view>
+      <block wx:if="{{item.stocks}}"><view wx:if="{{board !== 'calendar'}}" class="link" data-id="{{item.id}}" bindtap="expand">相关个股 {{item.stocks.length}} 只 · {{expanded === item.id ? '收起' : '展开'}}</view>
+        <view wx:if="{{expanded === item.id}}"><view class="stock" wx:for="{{item.stocks}}" wx:key="code" wx:for-item="stock"><view class="heading"><text>{{stock.name}} <text class="code">{{stock.code}}</text></text><text class="{{stock.color}}">{{stock.change}}</text></view><view class="line">{{stock.detail}}</view></view></view>
+      </block>
+    </view>
+    </block>
+    <view wx:if="{{rows.length}}" class="muted bottom">已显示 {{rows.length}} / {{count}} 条{{rows.length < count ? ' · 上拉加载更多' : ''}}</view>
+    <view class="muted bottom">数据仅供参考，请勿作为投资依据。</view>
+  </block>
+</view>
+</page-refresher>
+<persistent-tab-bar />

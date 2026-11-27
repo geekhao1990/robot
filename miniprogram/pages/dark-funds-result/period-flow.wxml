@@ -1,0 +1,27 @@
+<view class="one-day-menu" aria-disabled="true">
+  <view class="one-day-menu-item">看点</view>
+  <view class="one-day-menu-item">资讯</view>
+  <view class="one-day-menu-item">盘口</view>
+  <view class="one-day-menu-item selected" aria-current="true">资金<view class="one-day-menu-indicator"></view></view>
+  <view class="one-day-menu-item">社区</view>
+  <view class="one-day-menu-item">简况(F10)</view>
+</view>
+<view class="one-day-title">
+  <view class="one-day-title-mark"></view>
+  <text class="one-day-title-text">主力流向({{unitLabel}})</text>
+  <view class="one-day-title-arrow" aria-hidden="true"></view>
+  <view class="one-day-info" role="button" aria-label="主力流向说明" catchtap="showDayFlowInfo"><view class="one-day-info-glyph" aria-hidden="true"><view class="one-day-info-dot"></view><view class="one-day-info-stem"></view></view></view>
+  <view class="one-day-hk-link" aria-disabled="true"><text class="one-day-hk-text">查看港资动向</text><view class="one-day-hk-arrow"></view></view>
+</view>
+<view class="one-day-summary {{fundView === 'trend3' || fundView === 'trend5' ? 'period-summary' : ''}}">
+  <view wx:for="{{summary}}" wx:key="label" class="one-day-summary-item"><text class="one-day-summary-label">{{item.label}}</text><text class="one-day-total {{item.positive ? 'positive' : 'negative'}}">{{item.text}}</text></view>
+</view>
+<view class="one-day-chart" style="{{plotStyle}}">
+  <view class="one-day-zero main"></view><view class="one-day-zero retail"></view>
+  <view wx:for="{{dayBars}}" wx:key="label" class="one-day-column">
+    <view class="one-day-bar {{item.positive ? 'positive' : 'negative'}}" style="left:{{item.center}}%;height:{{item.height}}%"></view>
+    <text wx:if="{{item.positive}}" class="one-day-value positive" style="left:{{item.center}}%;bottom:{{item.labelOffset}}%">{{item.text}}</text>
+    <text wx:if="{{!item.positive}}" class="one-day-value negative" style="left:{{item.center}}%;top:{{item.labelOffset}}%">{{item.text}}</text>
+    <text class="one-day-name" style="left:{{item.center}}%">{{item.label}}</text>
+  </view>
+</view>

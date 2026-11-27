@@ -1,0 +1,1 @@
+<view class="links"><view class="title">更多功能</view><view class="grid"><view wx:for="{{entries}}" wx:key="id" class="item" bindtap="open" data-id="{{item.id}}"><image src="{{item.icon}}" mode="aspectFit"/><text>{{item.title}}</text><text wx:if="{{item.subtitle}}">{{item.subtitle}}</text></view></view></view>
