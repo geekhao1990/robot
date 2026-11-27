@@ -1,11 +1,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { run, ReplayError } = require('./replay-process');
+const { getSourceCookie, isSourceLoginRequired, friendlySourceError, liveTableConfig } = require('./gold-finger-sync');
+const { parseReplayLink } = require('./live-table-link');
 
 function sourceConfig() {
-  return { baseUrl: process.env.LIVETABLE_SOURCE_URL || process.env.GOLD_FINGER_SOURCE_URL,
-    username: process.env.LIVETABLE_SOURCE_USERNAME || process.env.GOLD_FINGER_SOURCE_USERNAME,
-    password: process.env.LIVETABLE_SOURCE_PASSWORD || process.env.GOLD_FINGER_SOURCE_PASSWORD };
+  return liveTableConfig();
 }
 function checkedUrl(value, base, allowed) {
   const url = new URL(value, base);
@@ -14,12 +14,125 @@ function checkedUrl(value, base, allowed) {
   }
   return url;
 }
+function decodeEmbedded(value) {
+  return String(value)
+    .replace(/\\+u002f/gi, '/')
+    .replace(/\\+u003a/gi, ':')
+    .replace(/\\+u003f/gi, '?')
+    .replace(/\\+u003d/gi, '=')
+    .replace(/\\+u0026/gi, '&')
+    .replace(/\\+x2f/gi, '/')
+    .replace(/\\+\//g, '/')
+    .replace(/&amp;/gi, '&')
+    .replace(/&#x2f;/gi, '/')
+    .replace(/&#x26;/gi, '&');
+}
+function mediaUrls(html, page) {
+  const text = decodeEmbedded(html);
+  const values = [...text.matchAll(/(?:https?:\/\/|\/\/|\/|\.{1,2}\/)?[A-Za-z0-9_./~%?=&:@+-]+?\.m3u8(?:\?[^"'`<>\s\\]*)?/gi)]
+    .map(match => match[0]);
+  return [...new Set(values.flatMap(value => {
+    try { return [new URL(value, page).href]; } catch { return []; }
+  }))];
+}
 function mediaUrl(html, page) {
-  const values = [...String(html).matchAll(/["']([^"'<>\s]+\.m3u8(?:\?[^"'<>\s]*)?)["']/gi)]
-    .map(m => m[1].replace(/\\\//g, '/').replace(/\\u0026|&amp;/g, '&'));
-  const unique = [...new Set(values.map(v => new URL(v, page).href))];
-  if (unique.length !== 1) throw new ReplayError('回放页未提供唯一的 M3U8 地址，需要核对源站播放器接口', true);
-  return unique[0];
+  const urls = mediaUrls(html, page);
+  if (urls.length !== 1) {
+    throw new ReplayError(`回放页包含${urls.length}个不同的M3U8地址`, true);
+  }
+  return urls[0];
+}
+function previewMediaUrl(value) {
+  const url = new URL(value);
+  return /(?:^|[/_.-])(?:preview|trailer|teaser|sample|advert|ad)(?:[/_.-]|$)/i.test(url.pathname);
+}
+function playerEndpoints(html, page) {
+  const text = decodeEmbedded(html);
+  const current = new URL(page);
+  const values = [...text.matchAll(/(?:https?:\/\/|\/|\.{1,2}\/)[A-Za-z0-9_./~%?=&:@+#-]+/g)]
+    .map(match => match[0]);
+  return [...new Set(values.flatMap(value => {
+    if (/\$\{|\bm3u8\b/i.test(value)) return [];
+    let url;
+    try { url = new URL(value, current); } catch { return []; }
+    if (url.origin !== current.origin || url.href === current.href) return [];
+    if (!/(?:play|player|video|stream|source|media|replay|record|room|vod)/i.test(url.pathname)) return [];
+    if (/\.(?:js|css|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|otf)$/i.test(url.pathname)) return [];
+    return [url.href];
+  }))];
+}
+function scriptUrls(html, page) {
+  const current = new URL(page);
+  return [...new Set([...decodeEmbedded(html).matchAll(/<script[^>]+src=["']([^"']+)["']/gi)]
+    .flatMap(match => {
+      try {
+        const url = new URL(match[1], current);
+        return url.origin === current.origin ? [url.href] : [];
+      } catch { return []; }
+    }))];
+}
+function generatedPlayerEndpoints(page) {
+  const current = new URL(page);
+  const room = current.searchParams.get('room');
+  const rid = current.searchParams.get('rid');
+  if (!(room && /^\d{1,16}$/.test(room)) && !(rid && /^[a-f0-9]{16}$/i.test(rid))) return [];
+  const configured = String(process.env.LIVE_REPLAY_PLAYER_ENDPOINTS || '')
+    .split(',').map(value => value.trim()).filter(Boolean);
+  const templates = [
+    ...configured,
+    ...(rid ? ['/livetable/stream?rid={rid}'] : []),
+    ...(room ? ['/livetable/stream?room={room}'] : []),
+    '/livetable/get_play_url?room={room}',
+    '/livetable/play_url?room={room}',
+    '/livetable/play-url?room={room}',
+    '/livetable/playinfo?room={room}',
+    '/livetable/play_info?room={room}',
+    '/livetable/player?room={room}',
+    '/livetable/player/{room}',
+    '/livetable/replay?room={room}',
+    '/livetable/source?room={room}',
+    '/livetable/video?room={room}',
+    '/livetable/api/play?room={room}',
+    '/livetable/api/player?room={room}',
+  ];
+  return [...new Set(templates.map(template => {
+    try {
+      const url = new URL(template.replaceAll('{room}', room || '').replaceAll('{rid}', rid || ''), current);
+      return url.origin === current.origin && url.href !== current.href ? url.href : '';
+    } catch { return ''; }
+  }).filter(Boolean))];
+}
+function mediaErrors(urls, reasons) {
+  const first = reasons.find(Boolean);
+  const suffix = first ? `：${first.message}` : '';
+  const blocked = reasons.length > 0 && reasons.every(error => error && error.blocked);
+  return new ReplayError(`找到${urls.length}个M3U8地址，但播放列表均不可用${suffix}`, blocked);
+}
+async function resolvePlaylist(client, candidates) {
+  const attempted = candidates.slice(0, 8);
+  let best = null;
+  const reasons = [];
+  for (const candidate of attempted) {
+    let current = candidate;
+    try {
+      for (let depth = 0; depth < 4; depth++) {
+        const result = await client.get(current, { timeout: 15000 });
+        const parsed = playlist(await textBody(result.response), result.url, client.allowed);
+        if (parsed.variant) {
+          current = parsed.variant;
+          if (depth === 3) throw new ReplayError('播放列表嵌套过深', true);
+          continue;
+        }
+        if (!best || parsed.duration > best.duration) best = { url: current, parsed, duration: parsed.duration };
+        reasons.push(null);
+        break;
+      }
+    } catch (error) {
+      reasons.push(error);
+    }
+  }
+  if (best) return best;
+  throw mediaErrors(attempted, reasons);
 }
 function playlist(text, base, allowed) {
   const lines = text.trim().split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -53,43 +166,120 @@ async function session(signal, settings = sourceConfig()) {
   if (!settings.baseUrl || !settings.username || !settings.password) throw new ReplayError('课程源站账号配置不完整', true);
   const origin = new URL(settings.baseUrl).origin;
   const allowed = new Set([origin, ...(process.env.LIVE_REPLAY_MEDIA_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)]);
-  const login = await fetch(new URL('/login', origin), { method: 'POST', redirect: 'manual',
-    signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ username: settings.username, password: settings.password }) });
-  if (![302, 303].includes(login.status)) throw new ReplayError('课程源站登录失败，请检查账号授权', true);
-  const cookie = (login.headers.getSetCookie?.() || [login.headers.get('set-cookie') || '']).map(s => s.split(';')[0]).filter(Boolean).join('; ');
-  await login.body?.cancel();
-  if (!cookie) throw new ReplayError('课程源站未返回登录会话', true);
-  const get = async value => {
+  const sourceCookie = async (rejectedCookie) => {
+    try {
+      return await getSourceCookie(settings, rejectedCookie);
+    } catch (error) {
+      throw new ReplayError(friendlySourceError(error.message), true);
+    }
+  };
+  const get = async (value, { timeout = 120000 } = {}) => {
     let url = checkedUrl(value, origin, allowed);
-    for (let redirect = 0; redirect < 4; redirect++) {
-      const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.any([signal, AbortSignal.timeout(120000)]),
-        headers: url.origin === origin ? { Cookie: cookie } : {} });
+    let authRetries = 0;
+    for (let redirect = 0; redirect < 5;) {
+      const cookie = url.origin === origin ? await sourceCookie() : undefined;
+      const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
+        headers: cookie ? { Cookie: cookie } : {} });
+      const location = response.headers.get('location');
+      if (isSourceLoginRequired(response, url, origin)) {
+        await response.body?.cancel();
+        if (authRetries++) throw new ReplayError('课程源站登录已失效，自动重新登录后仍未恢复', true);
+        await sourceCookie(cookie);
+        continue;
+      }
       if ([301,302,303,307,308].includes(response.status)) {
-        const location = response.headers.get('location'); await response.body?.cancel();
+        await response.body?.cancel();
         if (!location) throw new ReplayError('视频重定向无效', true);
-        url = checkedUrl(location, url, allowed); continue;
+        url = checkedUrl(location, url, allowed);
+        redirect += 1;
+        continue;
       }
       if (!response.ok) { await response.body?.cancel(); throw new ReplayError(`课程源站请求失败（HTTP ${response.status}）`, [401,403].includes(response.status)); }
       return { response, url: url.href };
     }
     throw new ReplayError('视频重定向次数过多', true);
   };
-  return { get, allowed, origin };
+  const cookieFor = async value => {
+    const url = checkedUrl(value, origin, allowed);
+    return url.origin === origin ? sourceCookie() : '';
+  };
+  return { get, allowed, origin, cookieFor };
 }
-async function download(room, dir, signal, progress) {
-  if (!/^\d{1,16}$/.test(String(room.room)) || room.play !== `/livetable/play?room=${room.room}`) throw new ReplayError('回放入口无效', true);
-  const client = await session(signal);
-  const page = await client.get(room.play);
-  let url = mediaUrl(await textBody(page.response), page.url), parsed;
-  for (let depth = 0; depth < 4; depth++) {
-    const result = await client.get(url);
-    parsed = playlist(await textBody(result.response), result.url, client.allowed);
-    if (!parsed.variant) break;
-    url = parsed.variant;
+async function discoverMediaUrls(client, html, page) {
+  const documents = [String(html)];
+  const scripts = scriptUrls(html, page).slice(0, 4);
+  const scriptResults = await Promise.allSettled(scripts.map(async script => {
+    try {
+      const result = await client.get(script, { timeout: 10000 });
+      return await textBody(result.response);
+    } catch (_) {
+      return '';
+    }
+  }));
+  for (const result of scriptResults) {
+    if (result.status === 'fulfilled' && result.value) documents.push(result.value);
   }
-  if (!parsed?.segments) throw new ReplayError('播放列表嵌套过深', true);
+  const endpointUrls = documents.flatMap(document => playerEndpoints(document, page));
+  for (const endpoint of [...new Set(endpointUrls)].slice(0, 8)) {
+    try {
+      const result = await client.get(endpoint, { timeout: 10000 });
+      if (/\.m3u8(?:$|[?#])/i.test(result.url) || /application\/(?:vnd\.apple\.mpegurl|x-mpegurl)/i.test(result.response.headers.get('content-type') || '')) {
+        await result.response.body?.cancel();
+        return [result.url];
+      }
+      const urls = mediaUrls(await textBody(result.response), result.url).filter(url => !previewMediaUrl(url));
+      if (urls.length) return urls;
+    } catch (_) {}
+  }
+  const limited = [...new Set(generatedPlayerEndpoints(page))].slice(0, 12);
+  for (let index = 0; index < limited.length; index += 4) {
+    const results = await Promise.allSettled(limited.slice(index, index + 4).map(async endpoint => {
+      try {
+        const result = await client.get(endpoint, { timeout: 10000 });
+        if (/\.m3u8(?:$|[?#])/i.test(result.url) || /application\/(?:vnd\.apple\.mpegurl|x-mpegurl)/i.test(result.response.headers.get('content-type') || '')) {
+          await result.response.body?.cancel();
+          return [result.url];
+        }
+        return mediaUrls(await textBody(result.response), result.url).filter(url => !previewMediaUrl(url));
+      } catch (_) {
+        return [];
+      }
+    }));
+    for (const result of results) {
+      if (result.status === 'fulfilled' && result.value.length) return result.value;
+    }
+  }
+  return [];
+}
+function replayPage(room) {
+  const link = parseReplayLink(room?.play);
+  if (!link) throw new ReplayError('回放入口无效', true);
+  return link.play;
+}
+async function download(room, dir, signal, progress, onPlaylistReady = () => {}) {
+  const client = await session(signal);
+  const page = await client.get(replayPage(room));
+  const html = await textBody(page.response);
+  let candidates = mediaUrls(html, page.url).filter(url => !previewMediaUrl(url));
+  if (!candidates.length) candidates = await discoverMediaUrls(client, html, page.url);
+  if (!candidates.length) {
+    try {
+      const cookie = await client.cookieFor(page.url);
+      candidates = (await require('./replay-browser').discoverM3u8({
+        url: page.url,
+        cookie,
+        signal,
+      })).filter(url => !previewMediaUrl(url));
+    } catch (error) {
+      throw new ReplayError(`回放浏览器动态解析失败：${error.message}`, true);
+    }
+  }
+  if (!candidates.length) {
+    throw new ReplayError('回放页及播放器接口未返回M3U8地址，请核对源站播放器接口', true);
+  }
+  const resolved = await resolvePlaylist(client, candidates);
+  const parsed = resolved.parsed;
+  await onPlaylistReady();
   const maxBytes = Number(process.env.LIVE_REPLAY_MAX_BYTES) || 8 * 1024 ** 3;
   let total = 0; const names = [];
   for (let i = 0; i < parsed.segments.length; i++) {
@@ -130,4 +320,7 @@ async function merge(dir, destination, duration, signal) {
   try { actual = Number(JSON.parse(result).format.duration); } catch { /* rejected below */ }
   if (!actual || Math.abs(actual - duration) > Math.max(10, duration * 0.02)) throw new ReplayError('合并后视频时长校验失败，未上传');
 }
-module.exports = { checkedUrl, mediaUrl, playlist, download, merge, sourceConfig };
+module.exports = {
+  checkedUrl, mediaUrl, mediaUrls, playerEndpoints, generatedPlayerEndpoints,
+  discoverMediaUrls, resolvePlaylist, playlist, session, replayPage, download, merge, sourceConfig,
+};

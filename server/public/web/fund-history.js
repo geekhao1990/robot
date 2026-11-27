@@ -1,0 +1,42 @@
+(function () {
+function historyFor(result) {
+  const rows = new Map();
+  for (const row of [...(result.historyDays || []), ...(result.days || [])]) {
+    if (row && row.tradeDate) rows.set(row.tradeDate, row);
+  }
+  return [...rows.values()].sort((a, b) => a.tradeDate.localeCompare(b.tradeDate));
+}
+function rollingHistory(result, size) {
+  const days = historyFor(result);
+  const visible = new Set((result.days || []).map(row => row.tradeDate));
+  return days.map((row, index) => {
+    const window = days.slice(Math.max(0, index - size + 1), index + 1);
+    const valid = window.length === size && window.every(item => item.grey != null && Number.isFinite(Number(item.grey)));
+    return { tradeDate: row.tradeDate, date: row.tradeDate.slice(5), value: valid ? window.reduce((sum, item) => sum + Number(item.grey), 0) : null };
+  }).filter(row => visible.has(row.tradeDate)).slice(-7);
+}
+function snapshotLabel(result) {
+  const label = result.versionLabel || (result.kind === 'intraday' ? '盘中' : '收盘');
+  if (result.kind !== 'intraday' && label !== '盘中') return label;
+  const version = String(result.versionKey || '').match(/T(\d{2}):?(\d{2})/);
+  return version ? `盘中 ${version[1]}:${version[2]}` : '盘中（快照时间未知）';
+}
+function historyChart(result) {
+  const days = historyFor(result).slice(-30);
+  const maximum = Math.max(1, ...days.map(row => Math.abs(Number(row.main) || 0)));
+  const amount = value => {
+    if (value == null || !Number.isFinite(Number(value))) return '—';
+    const n = Number(value), absolute = Math.abs(n);
+    return `${n > 0 ? '+' : n < 0 ? '-' : ''}${(absolute / (absolute >= 1e8 ? 1e8 : 1e4)).toFixed(absolute >= 1e8 ? 2 : 1)}${absolute >= 1e8 ? '亿' : '万'}`;
+  };
+  return days.map((row,index) => ({
+    ...row, index, date: row.tradeDate.slice(5),
+    weekday: '日一二三四五六'[new Date(`${row.tradeDate}T00:00:00Z`).getUTCDay()],
+    height: Math.abs(Number(row.main) || 0) / maximum * 100,
+    gsText: /^[GS]$/i.test(String(row.gs || '').trim()) ? String(row.gs).trim().toUpperCase() : '—',
+    metrics: [['main','主力合计'],['grey','暗盘'],['listed','明盘'],['super_large','特大单'],['large','大单'],['middle','中单'],['small','小单']].map(([key,label])=>({key,label,text:amount(row[key]),positive:Number(row[key])>=0})),
+    mainText: amount(row.main),
+  }));
+}
+window.DarkFundHistory = { historyFor, rollingHistory, snapshotLabel, historyChart };
+})();

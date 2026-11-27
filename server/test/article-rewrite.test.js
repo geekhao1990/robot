@@ -34,16 +34,6 @@ test('article route requires admin, serializes paid calls and releases lock on f
  await assert.rejects(route(ctx),{status:409});reject(Error('failed'));await assert.rejects(pending,/failed/);
  const second=route(ctx);assert.equal(called,2);reject(Error('again'));await assert.rejects(second,/again/);
 });
-test('frontend renders returned text as text, not HTML, and ignores late navigation results',async()=>{
- const elements={};for(const id of ['articleSource','articleResult','articleStatus','articleCopy','articleWarnings','articleCleaned','articleParagraphs','articleJson'])elements[id]={value:'',textContent:''};
- elements.articleSource.value=source;elements.articleStyle={value:'light'};elements.articleVoice={value:'neutral'};
- let resolve;const ctx={document:{getElementById:id=>elements[id]},confirm:()=>true,showAdminToast(){},api:()=>new Promise(r=>resolve=r)};
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/admin/article-rewrite.js'),'utf8'),ctx);
- let pending=ctx.runArticleRewrite({});resolve({paragraphs:[{id:'p1',original:source,rewritten:'<script>test</script>',separator:'',changes:['替换'],warnings:[]}],cleanedSource:source,removed:0,warnings:['test']});await pending;
- assert.equal(elements.articleResult.value,'<script>test</script>');assert.equal(elements.articleWarnings.textContent,'test');
- assert.doesNotMatch(elements.articleParagraphs.innerHTML,/<script>/);assert.match(elements.articleParagraphs.innerHTML,/&lt;/);
- pending=ctx.runArticleRewrite({});const fresh={value:'new screen'};elements.articleResult=fresh;resolve({article:'old result',cleanedSource:source,removed:0});await pending;assert.equal(fresh.value,'new screen');
-});
 test('paragraph IDs preserve titles, lines and blank separators; invalid model mapping rejected',()=>{
  const text='大肉大面数：\n\n市场整体情绪：\n今日大面50个。';
  const paragraphs=article.splitParagraphs(text);
@@ -56,20 +46,9 @@ test('paragraph IDs preserve titles, lines and blank separators; invalid model m
  assert.throws(()=>article.validateParagraphs(paragraphs,{...data,paragraphs:[data.paragraphs[1],data.paragraphs[0],data.paragraphs[2]]}),/错位/);
  assert.throws(()=>article.validateParagraphs(paragraphs,{...data,paragraphs:data.paragraphs.map(p=>({...p,rewritten:''}))}),/缺失/);
 });
-test('paragraph deselection, manual editing and bulk restore assemble exact original order',()=>{
- const elements={};const get=id=>elements[id]??=( {value:'',textContent:'',classList:{toggle(){}}} );
- const ctx={document:{getElementById:get}};
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/admin/article-rewrite.js'),'utf8'),ctx);
- const ps=article.splitParagraphs('大肉大面数：\n\n市场震荡下行。').map(p=>({...p,rewritten:p.original==='大肉大面数：'?'大肉大面数量：':'市场呈震荡下行走势。',changes:['同义转写'],warnings:[],accepted:true}));
- ctx.fixture=ps;vm.runInNewContext('articleReview=fixture',ctx);ctx.renderArticleParagraphs();
- ctx.chooseArticleParagraph(0,false);assert.equal(get('articleResult').value,'大肉大面数：\n\n市场呈震荡下行走势。');
- ctx.editArticleParagraph(1,'走势震荡向下。');assert.equal(get('articleResult').value,'大肉大面数：\n\n走势震荡向下。');
- ctx.editArticleParagraph(1,'');assert.equal(get('articleCopy').disabled,true);
- ctx.selectAllArticle(false);assert.equal(get('articleResult').value,'大肉大面数：\n\n市场震荡下行。');assert.equal(get('articleCopy').disabled,false);
- ctx.selectAllArticle(true);assert.equal(get('articleCopy').disabled,true);
- for(const [a,b] of [['相同','相同'],['改词','改句'],['<x>','<script>'],['字'.repeat(1000),'句'.repeat(1000)]]){
-   const diff=ctx.articleDiff(a,b);assert.doesNotMatch(diff.rewritten,/<script>/);
-   const plain=s=>s.replace(/<mark[^>]*>|<\/mark>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
-   assert.equal(plain(diff.original),a);assert.equal(plain(diff.rewritten),b);
- }
+test('admin loads the article card tool and excludes the retired editor',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../public/admin/index.html'),'utf8');
+ assert.doesNotMatch(html,/\/admin\/article-rewrite\.js/);
+ assert.match(html,/\/admin\/article-cards\.js/);
+ assert.match(html,/if \(v === 'articleRewrite'\) renderArticleCards\(\)/);
 });

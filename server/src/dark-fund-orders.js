@@ -12,7 +12,6 @@ function ensureDarkFundAuthor(data) {
       name: '暗盘',
       avatar: '/images/profile-dark-funds.png',
       desc: '暗盘资金数据',
-      fans: 0,
       follows: 0,
       likes: 0,
       goldExpire: 0,
@@ -212,6 +211,17 @@ function refreshDarkFundOrderResult(data, order, result) {
   return true;
 }
 
+function snapshotKind({ kind, versionLabel, versionKey }) {
+  const token = String(kind || '').trim().toLowerCase();
+  const label = String(versionLabel || '').trim();
+  const key = String(versionKey || '').trim();
+  if (['intraday', 'snapshot', 'realtime', 'live', '盘中'].includes(token)
+      || /盘中|午间|午盘|实时|intraday|realtime/i.test(label + ' ' + key)) return 'intraday';
+  if (token === 'close' || /收盘|盘后|close/i.test(label + ' ' + key)) return 'close';
+  if (/T(?:[01]\d|2[0-3]):?[0-5]\d/i.test(key)) return 'intraday';
+  return 'unknown';
+}
+
 function publicDarkFundOrder(order) {
   const ready = order.status === 'READY' || order.status === 'SUCCESS';
   const snapshotResult = order.snapshot && order.snapshot.result;
@@ -244,11 +254,14 @@ function publicDarkFundOrder(order) {
       : '',
     source: order.collectorResult ? order.collectorResult.source : '',
     noteId: order.noteId || (order.snapshot && order.snapshot.note && order.snapshot.note.id) || '',
-    snapshot: order.snapshot || null,
+    snapshot: snapshotResult?.type === 'close_snapshot'
+      ? { ...order.snapshot, result: { ...snapshotResult, kind: snapshotKind(snapshotResult) } }
+      : order.snapshot || null,
   };
 }
 
 module.exports = {
+  snapshotKind,
   attachDarkFundImages,
   activateDarkFundOrder,
   activateCloseDarkFundOrder,

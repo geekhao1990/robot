@@ -4,7 +4,8 @@ function isLiveCourse(note) {
 function today(now = Date.now()) { return new Date(now + 28800000).toISOString().slice(0,10); }
 function available(note, now = Date.now()) {
   const date = note?.liveDate || note?.liveStartTime?.slice(0,10) || (Number(note?.time) ? today(Number(note.time)) : '');
-  return !isLiveCourse(note) || (!!date && date <= today(now));
+  // Future imports start hidden. An explicit publish in the admin can expose a preview.
+  return !isLiveCourse(note) || (!!date && (date <= today(now) || note.visible === true));
 }
 function courseTitle(title, startTime) {
   let text = String(title || '').trim();

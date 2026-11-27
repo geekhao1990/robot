@@ -1,0 +1,38 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { install } = require('../scripts/install-tutorials-admin.cjs');
+test('定向安装保留其他修改、数据和环境配置，支持重复执行', t => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'tutorials-install-test-'));
+  t.after(() => fs.rmSync(app, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(app, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(app, 'public/admin'), { recursive: true });
+  const index = "// custom online change\nrequire('./routes/admin')(router, HttpError);";
+  const html = '<body><div class="nav-item" data-view="notes" onclick="switchView(\'notes\')">📝 笔记管理</div><script>function switchView(v){if (v === \'notes\') renderNotes();}</script></body>';
+  fs.writeFileSync(path.join(app, 'src/index.js'), index);
+  fs.writeFileSync(path.join(app, 'public/admin/index.html'), html);
+  fs.writeFileSync(path.join(app, '.env'), 'PRESERVE=1');
+  fs.writeFileSync(path.join(app, 'data.json'), '{"notes":[1]}');
+  install(app);
+  const changed = fs.readFileSync(path.join(app, 'src/index.js'), 'utf8');
+  assert.match(changed, /custom online change/);
+  assert.match(changed, /routes\/tutorials/);
+  assert.match(fs.readFileSync(path.join(app, 'public/admin/index.html'), 'utf8'), /data-view="tutorials"/);
+  const installedHtml = fs.readFileSync(path.join(app, 'public/admin/index.html'), 'utf8');
+  assert.match(installedHtml, /src="\/admin\/tutorials.js\?v=20261114"/);
+  // 模拟已经安装旧版：再次安装必须修正相对路径，而不是重复插入脚本。
+  fs.writeFileSync(path.join(app, 'public/admin/index.html'), installedHtml.replace('/admin/tutorials.js?v=20261114', 'tutorials.js?v=20261113'));
+  install(app);
+  const repairedHtml = fs.readFileSync(path.join(app, 'public/admin/index.html'), 'utf8');
+  assert.equal(repairedHtml, installedHtml);
+  install(app);
+  assert.equal(fs.readFileSync(path.join(app, 'src/index.js'), 'utf8'), changed);
+  assert.equal(fs.readdirSync(app).filter(v => v.startsWith('backup-')).length, 2);
+  assert.equal(fs.readFileSync(path.join(app, '.env'), 'utf8'), 'PRESERVE=1');
+  assert.equal(fs.readFileSync(path.join(app, 'data.json'), 'utf8'), '{"notes":[1]}');
+  fs.writeFileSync(path.join(app, 'public/admin/index.html'), '<body>different layout</body>');
+  assert.throws(() => install(app), /版本不匹配/);
+  assert.equal(fs.readFileSync(path.join(app, 'src/index.js'), 'utf8'), changed);
+});

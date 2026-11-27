@@ -44,11 +44,16 @@ test('modal failure unlocks retry without accepting or logging in', () => {
   assert.equal(prompts, 2);
 });
 
-test('gold poster entry, canvas and generators removed; dark funds poster retained', () => {
-  for (const ext of ['js', 'wxml', 'wxss']) {
-    const source = fs.readFileSync(path.join(__dirname, `../../miniprogram/pages/gold-finger/gold-finger.${ext}`), 'utf8');
-    assert.doesNotMatch(source, /generateSharePoster|goldSharePosterCanvas|posterGenerating|history-poster|drawGoldSharePoster/);
-  }
-  const dark = fs.readFileSync(path.join(__dirname, '../../miniprogram/pages/dark-funds-result/dark-funds-result.wxml'), 'utf8');
-  assert.match(dark, /bindtap="generateSharePoster"/);
+test('gold poster stays in the member page while robot resend moves to the admin', () => {
+  const pageDir = path.join(__dirname, '../../miniprogram/pages/gold-finger');
+  const js = fs.readFileSync(path.join(pageDir, 'gold-finger.js'), 'utf8');
+  const wxml = fs.readFileSync(path.join(pageDir, 'gold-finger.wxml'), 'utf8');
+  assert.match(js, /shareGoldPoster/);
+  assert.match(wxml, /share-card/);
+  assert.doesNotMatch(wxml, /补发到机器人|resendGoldShare/);
+  const admin = fs.readFileSync(path.join(__dirname, '../../server/public/admin/index.html'), 'utf8');
+  assert.match(admin, /resendGoldShareFromAdmin/);
+  assert.match(admin, /补发到机器人/);
+  const dark = fs.readFileSync(path.join(__dirname, '../../miniprogram/pages/dark-funds-result/dark-funds-result.js'), 'utf8');
+  assert.match(dark, /generateSharePoster/);
 });

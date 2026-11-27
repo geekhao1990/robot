@@ -8,13 +8,13 @@ const { normalizeType, typeLabel } = require('./content-types');
 const YEAR = 365 * 24 * 3600 * 1000;
 const u = (o) => ({ goldExpire: 0, goldDarkFundLastUsedDate: '', goldQuotaGiftMigrated: true, serviceExpire: 0, servicePlan: '', courseAccessPermanent: false, official: true, darkFundEnabled: false, decisionPioneerEnabled: false, darkFundRemaining: 0, darkFundManualRemaining: 0, darkFundServiceRemaining: 0, darkFundServiceMonth: '', createdAt: 0, tags: [], ...o });
 const users = [
-  u({ id: 'u1', name: '旅行的猫', avatar: avatar(11), desc: '世界那么大，我想去看看 🌍', fans: 12800, follows: 231, likes: 98000 }),
-  u({ id: 'u2', name: '美食研究所', avatar: avatar(12), desc: '一个爱做饭的程序员', fans: 45600, follows: 88, likes: 320000, goldExpire: Date.now() + YEAR }),
-  u({ id: 'u3', name: '穿搭日记', avatar: avatar(5), desc: '记录每天的小确幸', fans: 8900, follows: 412, likes: 56000 }),
-  u({ id: 'u4', name: '日常小课堂', avatar: avatar(15), desc: '记录实用的生活灵感', fans: 23400, follows: 56, likes: 145000, goldExpire: Date.now() + 30 * 24 * 3600 * 1000 }),
-  u({ id: 'u5', name: '家居灵感', avatar: avatar(20), desc: '把日子过成诗', fans: 67200, follows: 120, likes: 480000 }),
-  u({ id: 'u6', name: '数码控小李', avatar: avatar(33), desc: '只聊真实体验', fans: 34500, follows: 67, likes: 210000 }),
-  u({ id: 'u1787979756047', name: '暗盘', avatar: '/images/profile-dark-funds.png', desc: '暗盘资金数据', fans: 0, follows: 0, likes: 0 }),
+  u({ id: 'u1', name: '旅行的猫', avatar: avatar(11), desc: '世界那么大，我想去看看 🌍', follows: 231, likes: 98000 }),
+  u({ id: 'u2', name: '美食研究所', avatar: avatar(12), desc: '一个爱做饭的程序员', follows: 88, likes: 320000, goldExpire: Date.now() + YEAR }),
+  u({ id: 'u3', name: '穿搭日记', avatar: avatar(5), desc: '记录每天的小确幸', follows: 412, likes: 56000 }),
+  u({ id: 'u4', name: '日常小课堂', avatar: avatar(15), desc: '记录实用的生活灵感', follows: 56, likes: 145000, goldExpire: Date.now() + 30 * 24 * 3600 * 1000 }),
+  u({ id: 'u5', name: '家居灵感', avatar: avatar(20), desc: '把日子过成诗', follows: 120, likes: 480000 }),
+  u({ id: 'u6', name: '数码控小李', avatar: avatar(33), desc: '只聊真实体验', follows: 67, likes: 210000 }),
+  u({ id: 'u1787979756047', name: '暗盘', avatar: '/images/profile-dark-funds.png', desc: '暗盘资金数据', follows: 0, likes: 0 }),
 ];
 
 function note(o) {
@@ -89,12 +89,11 @@ const admins = [{ username: 'admin', password: 'admin123' }];
 // 每个用户的交互状态（点赞/收藏/关注），源数据在后端。
 const userState = {};
 // 每个用户的消息数据（通知/会话），首次访问时按模板懒初始化。
-const messageData = {};
-const settings = { rewardedAdEnabled: false, goldFingerEntryEnabled: true, reviewModeEnabled: false, featuredNoteId: '' };
+const settings = { rewardedAdEnabled: false, reviewModeEnabled: false, featuredNoteId: '' };
 
 module.exports = function seed() {
   return {
-    users, notes, categories, hotSearch, admins, userState, messageData, settings,
+    users, notes, categories, hotSearch, admins, userState, settings,
     paymentOrders: [], darkFundOrders: [], withdrawals: [], pointAnomalies: [],
     sessions: { app: {}, admin: {} }, adminOperationLogs: [],
   };

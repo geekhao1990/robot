@@ -1,14 +1,16 @@
 // server/src/routes/app.js —— 小程序端鉴权 + 写操作接口
-// 交互状态（赞/藏/关注）、发布笔记均回传后端，后端为数据源。
+// 交互状态（赞/藏/关注）回传后端，后端为数据源。
 const db = require('../db');
 const { grantNewUserGold } = require('../new-user-gold');
-const { pubUser, pubNote } = require('../util');
+const { ensureProfileSignature } = require('../profile-signature');
+const { pubUser, pubNote, reviewModeApplies } = require('../util');
 const auth = require('../auth');
 const crypto = require('crypto');
 const { code2Session } = require('../wechat');
 const webWechatLogin = require('../web-wechat-login');
 const { canViewNote } = require('../note-access');
 const { setPassword, verifyPassword } = require('../user-password');
+const { touchLoginAvatar } = require('../default-avatars');
 
 const webPasswordChanges = new Map();
 const FIRST_WEB_PASSWORD_MIN_LENGTH = 12;
@@ -93,23 +95,6 @@ function pointTransaction(account, data) {
   account.transactions.unshift(item);
   account.transactions = account.transactions.slice(0, 2000);
   return item;
-}
-
-function recordPointAnomaly(userId, type, message, details = {}) {
-  const d = db.get();
-  d.pointAnomalies = Array.isArray(d.pointAnomalies) ? d.pointAnomalies : [];
-  const anomaly = {
-    id: 'pa_' + Date.now() + crypto.randomBytes(3).toString('hex'),
-    userId,
-    type,
-    message,
-    details,
-    status: 'OPEN',
-    createdAt: Date.now(),
-  };
-  d.pointAnomalies.unshift(anomaly);
-  d.pointAnomalies = d.pointAnomalies.slice(0, 5000);
-  return anomaly;
 }
 
 function ensureRewardedAdsEnabled(HttpError) {
@@ -288,10 +273,8 @@ module.exports = function register(router, HttpError) {
       user = {
         id: 'wx_' + crypto.createHash('sha256').update(openid).digest('hex').slice(0, 16),
         wxOpenId: openid,
-        name: b.name || '微信用户',
-        avatar: b.avatar || 'https://app.nankaitechschool.com/assets/avatars/author-68.jpg',
-        desc: b.desc || '这个人很懒，什么都没留下',
-        fans: b.fans || 0,
+        name: '微信用户',
+        avatar: '',
         follows: b.follows || 0,
         likes: b.likes || 0,
         goldExpire: 0,
@@ -309,16 +292,16 @@ module.exports = function register(router, HttpError) {
         createdAt: Date.now(),
         tags: ['new'],
       };
+      touchLoginAvatar(user);
       grantNewUserGold(user);
       d.users.push(user);
       created = true;
     } else {
       user.wxOpenId = openid;
       if (session && session.unionid) user.wxUnionId = session.unionid;
-      // 同步昵称头像
-      if (b.name) user.name = b.name;
-      if (b.avatar) user.avatar = b.avatar;
+      touchLoginAvatar(user);
     }
+    ensureProfileSignature(user);
     if (created) applyInviteReward(user, b.inviteCode);
     inviteCodeFor(user);
     db.save();
@@ -373,6 +356,8 @@ module.exports = function register(router, HttpError) {
   // 当前用户 + 交互状态
   router.get('/api/me', (ctx) => {
     const u = currentUser(ctx);
+    const avatarChanged = touchLoginAvatar(u);
+    if (ensureProfileSignature(u) || avatarChanged) db.save();
     const s = getState(u.id);
     return {
       user: pubUser(u, true),
@@ -386,19 +371,13 @@ module.exports = function register(router, HttpError) {
   router.put('/api/me/profile', (ctx) => {
     const user = currentUser(ctx);
     const body = ctx.body || {};
-    const name = String(body.name || '').trim();
-    const avatar = String(body.avatar || '').trim();
     const password = String(body.password || '');
     const confirmPassword = String(body.confirmPassword || '');
-    if (!name) throw new HttpError(400, '昵称不能为空');
-    if (name.length > 24) throw new HttpError(400, '昵称最多24个字符');
-    if (!avatar) throw new HttpError(400, '请先选择头像');
     if (password || confirmPassword) {
       if (password !== confirmPassword) throw new HttpError(400, '两次输入的密码不一致');
       try { setPassword(user, password); } catch (error) { throw new HttpError(400, error.message); }
     }
-    user.name = name;
-    user.avatar = avatar;
+    ensureProfileSignature(user);
     db.save();
     return { user: pubUser(user, true) };
   });
@@ -439,50 +418,8 @@ module.exports = function register(router, HttpError) {
   });
 
   router.post('/api/withdrawals', (ctx) => {
-    const user = currentUser(ctx);
-    const body = ctx.body || {};
-    const amountYuan = Number(body.amountYuan);
-    const realName = String(body.realName || '').trim();
-    const contact = String(body.contact || '').trim();
-    if (!Number.isFinite(amountYuan) || amountYuan < 1) throw new HttpError(400, '最低提现1元');
-    if (Math.round(amountYuan * 100) !== amountYuan * 100) throw new HttpError(400, '提现金额最多保留两位小数');
-    if (!realName || realName.length > 30) throw new HttpError(400, '请填写正确的收款人姓名');
-    if (!contact || contact.length > 60) throw new HttpError(400, '请填写收款微信号或手机号');
-    const points = Math.round(amountYuan * POINT_RULES.pointsPerYuan);
-    const account = getPointAccount(user.id);
-    if (account.balance < points) {
-      recordPointAnomaly(user.id, 'INSUFFICIENT_BALANCE', '提现积分不足', {
-        requestedPoints: points,
-        balance: account.balance,
-      });
-      db.save();
-      throw new HttpError(400, '可用积分不足');
-    }
-    const d = db.get();
-    d.withdrawals = Array.isArray(d.withdrawals) ? d.withdrawals : [];
-    const withdrawal = {
-      id: 'wd_' + Date.now() + crypto.randomBytes(4).toString('hex'),
-      userId: user.id,
-      amountYuan: Number(amountYuan.toFixed(2)),
-      points,
-      realName,
-      contact,
-      remark: String(body.remark || '').trim().slice(0, 200),
-      status: 'PENDING',
-      reviewNote: '',
-      refunded: false,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-    d.withdrawals.unshift(withdrawal);
-    pointTransaction(account, {
-      type: 'withdraw_freeze',
-      title: '申请提现（积分冻结）',
-      delta: -points,
-      relatedId: withdrawal.id,
-    });
-    db.save();
-    return { withdrawal, summary: pointSummary(account) };
+    currentUser(ctx);
+    throw new HttpError(410, '提现已停止受理');
   });
 
   router.get('/api/invites', (ctx) => {
@@ -541,6 +478,7 @@ module.exports = function register(router, HttpError) {
   // 点赞
   router.post('/api/like/:id', (ctx) => {
     const u = currentUser(ctx);
+    if (reviewModeApplies(ctx, db.get())) throw new HttpError(403, '功能暂未开放');
     const s = getState(u.id);
     const data = db.get();
     const note = data.notes.find((n) => n.id === ctx.params.id);
@@ -555,6 +493,7 @@ module.exports = function register(router, HttpError) {
   // 收藏
   router.post('/api/collect/:id', (ctx) => {
     const u = currentUser(ctx);
+    if (reviewModeApplies(ctx, db.get())) throw new HttpError(403, '功能暂未开放');
     const s = getState(u.id);
     const data = db.get();
     const note = data.notes.find((n) => n.id === ctx.params.id);
@@ -570,6 +509,7 @@ module.exports = function register(router, HttpError) {
   // 这里接收“目标状态”而不是再次切换，网络重试不会导致赞/藏反转。
   router.post('/api/reactions/batch', (ctx) => {
     const user = currentUser(ctx);
+    if (reviewModeApplies(ctx, db.get())) throw new HttpError(403, '功能暂未开放');
     const data = db.get();
     const state = getState(user.id);
     const items = Array.isArray(ctx.body && ctx.body.items) ? ctx.body.items : [];
@@ -622,14 +562,12 @@ module.exports = function register(router, HttpError) {
     if (followed) {
       s.follows[target.id] = Date.now();
       u.follows = (u.follows || 0) + 1;
-      target.fans = (target.fans || 0) + 1;
     } else {
       delete s.follows[target.id];
       u.follows = Math.max(0, (u.follows || 0) - 1);
-      target.fans = Math.max(0, (target.fans || 0) - 1);
     }
     db.save();
-    return { followed, fans: target.fans };
+    return { followed };
   });
 
 
@@ -641,46 +579,24 @@ module.exports = function register(router, HttpError) {
     return Object.keys(s.follows).map((id) => pubUser(d.users.find((x) => x.id === id))).filter(Boolean);
   });
 
-  // 我的粉丝（关注了我的人）
-  router.get('/api/me/fans', (ctx) => {
-    const u = currentUser(ctx);
-    const d = db.get();
-    const states = d.userState || {};
-    const fanIds = Object.keys(states).filter((uid) => states[uid] && states[uid].follows && states[uid].follows[u.id]);
-    return fanIds.map((id) => pubUser(d.users.find((x) => x.id === id))).filter(Boolean);
-  });
-
-  // 分享好友来自真实关注/粉丝关系，互相关注的用户排在最前面。
-  router.get('/api/me/friends', (ctx) => {
-    const user = currentUser(ctx);
-    const data = db.get();
-    const states = data.userState || {};
-    const following = new Set(Object.keys(getState(user.id).follows));
-    const followers = new Set(Object.keys(states).filter((id) => states[id] && states[id].follows && states[id].follows[user.id]));
-    return Array.from(new Set([...following, ...followers])).map((id) => {
-      const target = data.users.find((item) => item.id === id);
-      if (!target) return null;
-      const relationship = following.has(id) && followers.has(id) ? 'mutual' : (following.has(id) ? 'following' : 'follower');
-      return { ...pubUser(target), relationship };
-    }).filter(Boolean).sort((a, b) => Number(b.relationship === 'mutual') - Number(a.relationship === 'mutual'));
-  });
-
   // 我赞过 / 收藏的笔记
   router.get('/api/me/likes', (ctx) => {
     const u = currentUser(ctx);
     const s = getState(u.id);
     const data = db.get();
+    if(require('../course-policy').ensureRotation(data))db.save();
     const map = {};
     data.notes.forEach((n) => (map[n.id] = n));
-    return Object.keys(s.likes).sort((a, b) => s.likes[b] - s.likes[a]).map((id) => map[id]).filter((note) => canViewNote(data, note, u)).map(pubNote);
+    return Object.keys(s.likes).sort((a, b) => s.likes[b] - s.likes[a]).map((id) => map[id]).filter((note) => canViewNote(data, note, u)).map(note=>pubNote(note,data));
   });
   router.get('/api/me/collects', (ctx) => {
     const u = currentUser(ctx);
     const s = getState(u.id);
     const data = db.get();
+    if(require('../course-policy').ensureRotation(data))db.save();
     const map = {};
     data.notes.forEach((n) => (map[n.id] = n));
-    return Object.keys(s.collects).sort((a, b) => s.collects[b] - s.collects[a]).map((id) => map[id]).filter((note) => canViewNote(data, note, u)).map(pubNote);
+    return Object.keys(s.collects).sort((a, b) => s.collects[b] - s.collects[a]).map((id) => map[id]).filter((note) => canViewNote(data, note, u)).map(note=>pubNote(note,data));
   });
 
 };

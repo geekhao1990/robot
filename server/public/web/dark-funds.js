@@ -43,12 +43,12 @@ function wdfQuotaHtml(date) {
   return `<div class="wdf-benefits">
     <section class="wdf-quota">
       ${date.closeMonthlyActive === true ? `<div class="wdf-quota-main">普通查询包月：<b>无限查询</b>${monthlyExpiry ? `<small>有效至 ${monthlyExpiry}</small>` : ''}</div>` : ''}
-      <div class="wdf-quota-main">剩余次数：<b>${remaining}</b></div>
+      <div class="wdf-quota-main">${date.darkFundUnlimited ? '服务包查询：<b>不限次数</b>' : `剩余次数：<b>${remaining}</b>`}</div>
       ${date.ordinaryTrialRemaining ? `<div class="wdf-quota-row"><span>新用户赠送（仅普通查询）</span><strong>${Number(date.ordinaryTrialRemaining)} 次</strong></div>` : ''}
       <div class="wdf-quota-row"><span>30天内到期</span><strong>${Number(date.expiringRemaining) || 0} 次${quotaExpiry ? `<small>（有效至 ${quotaExpiry}）</small>` : ''}</strong></div>
       <div class="wdf-quota-row"><span>长期有效</span><strong>${Number(date.permanentRemaining) || 0} 次</strong></div>
     </section>
-    <section class="wdf-recharge" data-action="enterprise-contact"><i>企</i><div><b>充值暗盘次数</b><span>包月30元 · 300次99元</span><span>更多套餐请咨询企业微信</span></div></section>
+    <section class="wdf-recharge" data-action="enterprise-contact"><i>企</i><div><b>充值暗盘次数</b><span>1元10次</span><span>请在小程序购买</span></div></section>
   </div>`;
 }
 

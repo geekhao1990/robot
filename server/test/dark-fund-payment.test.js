@@ -28,7 +28,7 @@ function setup(options = {}) {
     queryPayment: async (id) => ({
       trade_state: options.tradeState || 'SUCCESS',
       appid: 'wx-test-app', mchid: '1900000001', out_trade_no: id,
-      transaction_id: 'wx-transaction-1', amount: { total: options.amount || 20, currency: 'CNY' },
+      transaction_id: 'wx-transaction-1', amount: { total: options.amount || 10, currency: 'CNY' },
     }),
     verifyAndDecryptNotification: () => options.notification || null,
   };
@@ -38,6 +38,7 @@ function setup(options = {}) {
     '../auth': { userIdFor: (token) => token === 'Bearer u1' ? 'u1' : '' },
     '../wechat-pay': payment,
     '../membership': require('../src/membership'),
+    '../dark-fund-trial': require('../src/dark-fund-trial'),
     '../util': require('../src/util'),
     '../notifications': require('../src/notifications'),
     '../payment-orders': require('../src/payment-orders'),
@@ -54,43 +55,55 @@ function setup(options = {}) {
     assert(match, `${method} ${url} route missing`);
     return match.handler({ body, rawBody: JSON.stringify(body), headers: { authorization: token, ...headers }, params: match.params, query: {} });
   });
-  return { data, call, paymentInputs };
+  return { data, call, paymentInputs, router };
 }
 
-test('monthly plan charges 29.9 yuan, extends both entitlements 30 days exactly once', async () => {
-  const { data, call, paymentInputs } = setup({ amount: 2990 });
-  const originalExpiry = Date.now() + 86400000;
-  data.users[0].darkFundCloseExpire = originalExpiry;
-  data.users[0].goldExpire = originalExpiry + 86400000;
-  const order = await call('POST', '/api/dark-funds/topup-orders', { sku: 'dark_fund_month', amount: 1 });
-  assert.equal(paymentInputs[0].amount, 2990);
-  const first = await call('GET', `/api/dark-funds/topup-orders/${order.orderId}`);
-  await call('GET', `/api/dark-funds/topup-orders/${order.orderId}`);
-  assert.equal(data.users[0].darkFundCloseExpire, originalExpiry + 30 * 86400000);
-  assert.equal(data.users[0].goldExpire, originalExpiry + 31 * 86400000);
-  assert.equal(data.users[0].darkFundCloseDailyLimit, 99);
-  assert.equal(first.closeMonthlyActive, true);
-  assert.equal(first.creditedQuota, 0);
-  assert.equal(data.users[0].darkFundManualRemaining, 0);
-  assert.equal(data.systemNotifications.u1.length, 1);
+test('course month charges 20, grants only course days, callback is idempotent', async()=>{
+ const {data,call}=setup({amount:2000});
+ const before=Date.now();
+ const order=await call('POST','/api/course/purchase-orders',{amount:1,goldDays:30});
+ assert.equal(data.paymentOrders[0].goldDays,0);
+ assert.equal(order.amount,2000);
+ const result=await call('GET',`/api/course/purchase-orders/${order.orderId}`);
+ const u=data.users[0], expiry=u.courseExpire;
+ assert(expiry>=before+30*86400000&&expiry<=Date.now()+30*86400000);
+ assert.equal(u.goldExpire,undefined);assert.equal(result.user.courseAccess,true);
+ await call('GET',`/api/course/purchase-orders/${order.orderId}`);assert.equal(u.courseExpire,expiry);
+ const renewal=await call('POST','/api/course/purchase-orders');
+ await call('GET',`/api/course/purchase-orders/${renewal.orderId}`);
+ assert.equal(u.courseExpire,expiry+30*86400000);assert.equal(u.goldExpire,undefined);
 });
 
-test('weekly plan charges 14 yuan, extends seven days without granting gold', async () => {
-  const { data, call } = setup({ amount: 1400 });
-  const before = Date.now();
-  const order = await call('POST', '/api/dark-funds/topup-orders', { sku: 'dark_fund_week', amount: 1, goldDays: 30 });
-  assert.equal(order.amount, 1400);
-  const result = await call('GET', `/api/dark-funds/topup-orders/${order.orderId}`);
-  const expiry = data.users[0].darkFundCloseExpire;
-  await call('GET', `/api/dark-funds/topup-orders/${order.orderId}`);
-  assert(expiry >= before + 7 * 86400000 && expiry <= Date.now() + 7 * 86400000);
-  assert.equal(data.users[0].darkFundCloseExpire, expiry);
-  assert.equal(result.closeDailyLimit, 0);
-  assert.equal(data.users[0].goldExpire, undefined);
+test('bundles never shorten already longer gold entitlement',async()=>{
+ for(const [route,sku,amount] of [['/api/course/purchase-orders',null,2000],['/api/dark-funds/topup-orders','dark_fund_10',100]]){
+  const {data,call}=setup({amount});const expiry=Date.now()+365*86400000;data.users[0].goldExpire=expiry;
+  const order=await call('POST',route,{sku});await call('GET',`${route}/${order.orderId}`);
+  assert.equal(data.users[0].goldExpire,expiry);
+ }
 });
 
-test('historical monthly and single orders settle their stored amount without new gifts', async () => {
-  for (const [product, amount, route] of [['dark_fund_month', 3000, 'topup-orders'], ['dark_fund_once', 99, 'purchase-orders'], ['dark_fund_10', 600, 'topup-orders']]) {
+test('the only new dark-fund topup charges one yuan for ten permanent queries', async () => {
+  const { data, call, paymentInputs } = setup({ amount: 100 });
+  const order = await call('POST', '/api/dark-funds/topup-orders', { sku: 'dark_fund_10' });
+  assert.equal(order.amount, 100);
+  assert.equal(paymentInputs[0].amount, 100);
+  assert.equal(paymentInputs[0].description, '充值暗盘次数（10次）');
+  const paid = await call('GET', `/api/dark-funds/topup-orders/${order.orderId}`);
+  assert.equal(paid.creditedQuota, 10);
+  assert.equal(data.users[0].darkFundManualRemaining, 10);
+  for (const sku of ['dark_fund_week', 'dark_fund_month', 'dark_fund_100']) {
+    await assert.rejects(call('POST', '/api/dark-funds/topup-orders', { sku }), { status: 400 });
+  }
+});
+
+test('legacy course order explicitly promising gold still settles without altering new product rules',async()=>{
+ const {data,call}=setup({amount:2000});
+ data.paymentOrders.push({id:'legacy-course',userId:'u1',product:'course_month',amount:2000,goldDays:30,rulesVersion:2,status:'NOTPAY'});
+ await call('GET','/api/course/purchase-orders/legacy-course');
+ assert.equal(data.users[0].goldExpire,data.users[0].courseExpire);
+});
+test('historical monthly orders settle their stored amount without new gifts', async () => {
+  for (const [product, amount, route] of [['dark_fund_week', 990, 'topup-orders'], ['dark_fund_month', 3000, 'topup-orders'], ['dark_fund_10', 600, 'topup-orders']]) {
     const { data, call } = setup({ amount });
     data.paymentOrders.push({ id: 'legacy', userId: 'u1', product, amount, status: 'NOTPAY' });
     const paid = await call('GET', `/api/dark-funds/${route}/legacy`);
@@ -100,34 +113,21 @@ test('historical monthly and single orders settle their stored amount without ne
   }
 });
 
-test('0.20 dark-fund payment creates a native mini-program payment order', async () => {
-  const { data, call, paymentInputs } = setup();
-  const created = await call('POST', '/api/dark-funds/purchase-orders');
-  assert.equal(created.amount, 20);
-  assert.equal(paymentInputs[0].amount, 20);
-  assert.equal(paymentInputs[0].description, '暗盘单次查询');
-  assert.equal(paymentInputs[0].merchantGoodsId, 'dark_fund_once');
-  assert.equal(paymentInputs[0].goodsName, '暗盘单次查询');
-  assert.equal(created.payment.signType, 'RSA');
-  assert.equal(data.paymentOrders.length, 1);
-  assert.equal(data.paymentOrders[0].product, 'dark_fund_once');
-  assert.equal(data.paymentOrders[0].status, 'NOTPAY');
+test('0.10 dark-fund single-purchase routes are removed', async () => {
+  const { data, paymentInputs, router } = setup();
+  assert.equal(router.match('POST', '/api/dark-funds/purchase-orders'), null);
+  assert.equal(router.match('GET', '/api/dark-funds/purchase-orders/legacy'), null);
+  assert.equal(paymentInputs.length, 0);
+  assert.equal(data.paymentOrders.length, 0);
 });
 
-test('dark-fund 10-use topup charges 1 yuan and credits exactly 10 permanent uses', async () => {
-  const { data, call, paymentInputs } = setup({ amount: 100 });
-  const created = await call('POST', '/api/dark-funds/topup-orders', { sku: 'dark_fund_10' });
-  assert.equal(created.amount, 100);
-  assert.equal(paymentInputs[0].description, '充值暗盘次数（10次）');
-  assert.equal(paymentInputs[0].merchantGoodsId, 'dark_fund_10');
-  assert.equal(paymentInputs[0].goodsName, '暗盘查询次数充值10次');
-  const first = await call('GET', `/api/dark-funds/topup-orders/${created.orderId}`);
-  const second = await call('GET', `/api/dark-funds/topup-orders/${created.orderId}`);
-  assert.equal(first.status, 'SUCCESS');
-  assert.equal(first.creditedQuota, 10);
-  assert.equal(second.status, 'SUCCESS');
-  assert.equal(data.users[0].darkFundManualRemaining, 10);
-  assert.equal(data.systemNotifications.u1.length, 1);
+test('dark-fund week and month packs reject new orders', async () => {
+  const { data, call, paymentInputs } = setup();
+  for (const sku of ['dark_fund_week', 'dark_fund_month']) {
+    await assert.rejects(call('POST', '/api/dark-funds/topup-orders', { sku }), { status: 400 });
+  }
+  assert.equal(paymentInputs.length, 0);
+  assert.equal(data.paymentOrders.length, 0);
 });
 
 test('dark-fund 100-use topup charges 50 yuan and rejects unknown SKUs', async () => {
@@ -182,53 +182,55 @@ test('customer order center only returns the signed-in user payment orders', asy
   assert.equal(result.list[0].paidAt, 200);
 });
 
-test('99 yuan gold payment opens 360 days exactly once and uses a clear product description', async () => {
-  const { data, call, paymentInputs } = setup({ amount: 9900 });
+test('gold is free: new orders are blocked but existing paid orders settle exactly once', async () => {
+  const { data, call, paymentInputs } = setup({ amount: 990 });
   const before = Date.now();
-  const created = await call('POST', '/api/gold/purchase-orders');
-  assert.equal(created.amount, 9900);
-  assert.equal(paymentInputs[0].amount, 9900);
-  assert.equal(paymentInputs[0].description, '开通金手指（360天）');
-  assert.equal(paymentInputs[0].merchantGoodsId, 'gold_year');
-  assert.equal(paymentInputs[0].goodsName, '金手指会员（360天）');
+  await assert.rejects(call('POST', '/api/gold/purchase-orders'), {status:410});
+  assert.equal(paymentInputs.length,0);
+  const created={orderId:'legacy-gold-order'};
+  data.paymentOrders.push({id:created.orderId,userId:'u1',product:'gold_year',amount:990,rulesVersion:2,status:'NOTPAY'});
   const first = await call('GET', `/api/gold/purchase-orders/${created.orderId}`);
   const expireAfterFirstCheck = data.users[0].goldExpire;
   const second = await call('GET', `/api/gold/purchase-orders/${created.orderId}`);
   assert.equal(first.status, 'SUCCESS');
   assert.equal(second.status, 'SUCCESS');
   assert.equal(data.users[0].goldExpire, expireAfterFirstCheck);
-  assert.ok(expireAfterFirstCheck >= before + 360 * 24 * 3600 * 1000);
+  assert.ok(expireAfterFirstCheck >= before + 365 * 24 * 3600 * 1000);
   assert.equal(data.systemNotifications.u1.length, 1);
   assert.equal(data.systemNotifications.u1[0].type, 'gold_opened');
 });
 
-test('successful payment adds exactly one permanent query even when checked twice', async () => {
-  const { data, call } = setup();
-  const created = await call('POST', '/api/dark-funds/purchase-orders');
-  const first = await call('GET', `/api/dark-funds/purchase-orders/${created.orderId}`);
-  const second = await call('GET', `/api/dark-funds/purchase-orders/${created.orderId}`);
-  assert.equal(first.status, 'SUCCESS');
-  assert.equal(second.status, 'SUCCESS');
+test('legacy paid single-query notification still credits exactly one query once', async () => {
+  const transaction = {
+    trade_state: 'SUCCESS', appid: 'wx-test-app', mchid: '1900000001', out_trade_no: 'DFP-legacy',
+    transaction_id: 'wx-legacy-single', amount: { total: 10, currency: 'CNY' },
+  };
+  const { data, call } = setup({ notification: transaction });
+  data.paymentOrders.push({ id: 'DFP-legacy', userId: 'u1', product: 'dark_fund_once', amount: 10, status: 'NOTPAY' });
+  await call('POST', '/api/payments/notify', {});
+  await call('POST', '/api/payments/notify', {});
   assert.equal(data.users[0].darkFundManualRemaining, 1);
   assert.equal(data.users[0].darkFundEnabled, true);
   assert.equal(data.systemNotifications.u1.length, 1);
 });
 
 test('mismatched paid amount never credits a query', async () => {
-  const { data, call } = setup({ amount: 1 });
-  const created = await call('POST', '/api/dark-funds/purchase-orders');
-  await assert.rejects(call('GET', `/api/dark-funds/purchase-orders/${created.orderId}`), { status: 400 });
+  const transaction = {
+    trade_state: 'SUCCESS', appid: 'wx-test-app', mchid: '1900000001', out_trade_no: 'DFP-mismatch',
+    transaction_id: 'wx-mismatch', amount: { total: 1, currency: 'CNY' },
+  };
+  const { data, call } = setup({ notification: transaction });
+  data.paymentOrders.push({ id: 'DFP-mismatch', userId: 'u1', product: 'dark_fund_once', amount: 10, status: 'NOTPAY' });
+  await assert.rejects(call('POST', '/api/payments/notify', {}), { status: 400 });
   assert.equal(data.users[0].darkFundManualRemaining, 0);
   assert.equal(data.users[0].darkFundEnabled, false);
 });
 
 test('verified payment notification is idempotent', async () => {
-  const { data, call } = setup();
-  const created = await call('POST', '/api/dark-funds/purchase-orders');
-  const order = data.paymentOrders[0];
+  const order = { id: 'DFP-notify', userId: 'u1', product: 'dark_fund_once', amount: 10, status: 'NOTPAY' };
   const transaction = {
     trade_state: 'SUCCESS', appid: 'wx-test-app', mchid: '1900000001', out_trade_no: order.id,
-    transaction_id: 'wx-notify-1', amount: { total: 20, currency: 'CNY' },
+    transaction_id: 'wx-notify-1', amount: { total: 10, currency: 'CNY' },
   };
   const notified = setup({ notification: transaction });
   notified.data.paymentOrders.push({ ...order });
@@ -236,5 +238,4 @@ test('verified payment notification is idempotent', async () => {
   await notified.call('POST', '/api/payments/notify', {});
   assert.equal(notified.data.users[0].darkFundManualRemaining, 1);
   assert.equal(notified.data.systemNotifications.u1.length, 1);
-  assert.equal(created.amount, 20);
 });

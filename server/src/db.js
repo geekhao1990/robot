@@ -8,6 +8,8 @@ const mysql = require('mysql2/promise');
 const { CONTENT_TYPES, TYPE_LABELS, typeLabel, typeForCategory } = require('./content-types');
 const { normalizeResourceLinks } = require('./resource-links');
 const { refreshDarkFundQuota } = require('./membership');
+const { ensureProfileSignature } = require('./profile-signature');
+const { migrateSettingsSecrets } = require('./secret-store');
 
 const FILE = path.join(__dirname, '../data/db.json');
 let db = null;
@@ -107,7 +109,6 @@ function applyLifestyleNotesMigration() {
   const lifestyleAuthor = (db.users || []).find((user) => user.id === 'u4');
   if (lifestyleAuthor && lifestyleAuthor.name === '金融小课堂') {
     lifestyleAuthor.name = '日常小课堂';
-    lifestyleAuthor.desc = '记录实用的生活灵感';
     (db.notes || []).filter((note) => note.authorId === lifestyleAuthor.id).forEach((note) => {
       note.author = { id: lifestyleAuthor.id, name: lifestyleAuthor.name, avatar: lifestyleAuthor.avatar };
     });
@@ -253,6 +254,7 @@ function appStateSnapshot(source) {
     if (key === 'users') {
       result.users = (value || []).map((user) => {
         const copy = { ...user };
+        ensureProfileSignature(copy);
         ENTITLEMENT_KEYS.forEach((field) => delete copy[field]);
         return copy;
       });
@@ -322,7 +324,7 @@ function ensureContentTypes() {
   }
   db.notes.forEach((note) => {
     if (typeof note.visible !== 'boolean') {
-      note.visible = true;
+      note.visible = false;
       changed = true;
     }
     if (typeof note.free !== 'boolean') {
@@ -358,8 +360,6 @@ function ensureContentTypes() {
       id: darkFundAuthorId,
       name: '暗盘',
       avatar: '/images/profile-dark-funds.png',
-      desc: '暗盘资金数据',
-      fans: 0,
       follows: 0,
       likes: 0,
       goldExpire: 0,
@@ -383,6 +383,7 @@ function ensureContentTypes() {
   }
   const existingAuthors = new Set(db.notes.map((note) => note.authorId).filter(Boolean));
   db.users.forEach((user) => {
+    if (ensureProfileSignature(user)) changed = true;
     if (typeof user.official !== 'boolean') {
       user.official = !user.wxOpenId && existingAuthors.has(user.id);
       changed = true;
@@ -505,6 +506,10 @@ function ensureContentTypes() {
     db.goldFingerBanners = [];
     changed = true;
   }
+  if (!db.goldShareBotDeliveries || typeof db.goldShareBotDeliveries !== 'object' || Array.isArray(db.goldShareBotDeliveries)) {
+    db.goldShareBotDeliveries = {};
+    changed = true;
+  }
   if (typeof db.goldFingerImportInitialized !== 'boolean') {
     db.goldFingerImportInitialized = false;
     changed = true;
@@ -527,12 +532,44 @@ function ensureSettings() {
     delete db.settings.vipEnabled;
     changed = true;
   }
-  if (typeof db.settings.goldFingerEntryEnabled !== 'boolean') {
-    db.settings.goldFingerEntryEnabled = true;
+  if (Object.prototype.hasOwnProperty.call(db.settings, 'goldFingerEntryEnabled')) {
+    delete db.settings.goldFingerEntryEnabled;
     changed = true;
   }
   if (typeof db.settings.reviewModeEnabled !== 'boolean') {
     db.settings.reviewModeEnabled = false;
+    changed = true;
+  }
+  // Apply the new visibility rule once on installations already running in review mode.
+  db.contentMigrations ||= {};
+  if (!db.contentMigrations.reviewNoteSwitchV2) {
+    const needsInitialHide = !db.contentMigrations.reviewNoteVisibilityV1
+      || notes.every(note => note.visible !== false);
+    if (db.settings.reviewModeEnabled === true && needsInitialHide) {
+      for (const note of notes) note.visible = false;
+    }
+    db.contentMigrations.reviewNoteVisibilityV1 = true;
+    db.contentMigrations.reviewNoteSwitchV2 = true;
+    changed = true;
+  }
+  if (typeof db.settings.tonghuaHotEnabled !== 'boolean') {
+    db.settings.tonghuaHotEnabled = false;
+    changed = true;
+  }
+  if (typeof db.settings.calendarEnabled !== 'boolean') {
+    db.settings.calendarEnabled = false;
+    changed = true;
+  }
+  if (typeof db.settings.darkFundRankingEnabled !== 'boolean') {
+    db.settings.darkFundRankingEnabled = false;
+    changed = true;
+  }
+  if (typeof db.settings.goldLiveSourceSessionEnabled !== 'boolean') {
+    db.settings.goldLiveSourceSessionEnabled = true;
+    changed = true;
+  }
+  if (typeof db.settings.fundflowSourceSessionEnabled !== 'boolean') {
+    db.settings.fundflowSourceSessionEnabled = true;
     changed = true;
   }
   const configured = notes.find((n) => n.id === db.settings.featuredNoteId);
@@ -581,15 +618,17 @@ async function load() {
   const lifestyleChanged = applyLifestyleNotesMigration();
   const avatarChanged = applyHostedAuthorAvatarMigration();
   const rankingChanged = applyDarkFundRankingChangePercentMigration();
+  const secretsChanged = migrateSettingsSecrets(db);
   if (mysqlEnabled()) {
     await save();
-  } else if (contentChanged || settingsChanged || lifestyleChanged || avatarChanged || rankingChanged || !fs.existsSync(FILE)) {
+  } else if (contentChanged || settingsChanged || lifestyleChanged || avatarChanged || rankingChanged || secretsChanged || !fs.existsSync(FILE)) {
     save();
   }
   return db;
 }
 
 function save() {
+  (db.users || []).forEach(ensureProfileSignature);
   if (mysqlEnabled()) {
     const snapshot = Object.entries(appStateSnapshot(db)).map(([key, value]) => [key, JSON.stringify(value)]);
     const normalized = normalizedStateSnapshot(db);

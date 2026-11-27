@@ -67,7 +67,7 @@ function pageHarness(options = {}) {
   };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
     Page: p => { page = p; }, wx: { showToast: value => calls.toast.push(value.title) },
-    require: name => name === '../../utils/api' ? api : name === '../../utils/rewarded-preview' ? {
+    require: name => name === '../../utils/paid-access' ? {ensureAccess:async()=>options.allowed!==false} : name === '../../utils/api' ? api : name === '../../utils/rewarded-preview' ? {
       showRewardedPreview: () => {
         calls.ad++;
         const promise = new Promise(resolve => { resolveAd = resolve; });
@@ -80,7 +80,7 @@ function pageHarness(options = {}) {
   return { page, calls, complete: status => resolveAd(status) };
 }
 
-test('非会员看完广告后才能请求最新一期和打开弹窗，不跳页不请求会员历史', async () => {
+test('有效会员看完广告后才能请求最新一期和打开弹窗', async () => {
   const { page, calls, complete } = pageHarness();
   const pending = page.openGoldPreview();
   await page.openGoldPreview(); // repeated tap is ignored
@@ -105,6 +105,11 @@ test('非会员看完广告后才能请求最新一期和打开弹窗，不跳�
   assert.equal(page.data.goldPreviewModal, false);
 });
 
+test('无有效金手指且未续费，不播放广告、不请求预览', async()=>{
+  const {page,calls}=pageHarness({allowed:false});await page.openGoldPreview();
+  assert.equal(calls.ad,0);assert.equal(calls.preview,0);
+});
+
 test('中途关闭或失败不请求接口，返回页面不晚弹；空数据和网络错误可重试', async () => {
   for (const status of ['skipped', 'unavailable']) {
     const { page, calls, complete } = pageHarness();
@@ -126,7 +131,7 @@ test('中途关闭或失败不请求接口，返回页面不晚弹；空数据�
     assert.equal(page.data.goldPreviewModal, false);
     assert.equal(page.data.goldPreviewLoading, false);
   }
-  const disabled = pageHarness({ settings: { goldFingerEntryEnabled: false } });
+  const disabled = pageHarness({ settings: { reviewModeEnabled: true } });
   await disabled.page.openGoldPreview();
   assert.equal(disabled.calls.ad, 0);
 });
@@ -134,7 +139,7 @@ test('中途关闭或失败不请求接口，返回页面不晚弹；空数据�
 test('弹窗和原详情共用同一张点金表、图标和字号，不再单独绘制UI', () => {
   const root = path.join(__dirname, '../../miniprogram');
   const table = fs.readFileSync(path.join(root, 'templates/gold-finger-table.wxml'), 'utf8');
-  for (const label of ['日期', '阳谱', '阴谱', '点金', '趋势', '建议仓位']) assert.ok(table.includes(label));
+  for (const label of ['日期', '阳谱', '阴谱', '点金', '趋势', '建议水位']) assert.ok(table.includes(label));
   for (const page of ['dark-funds-result', 'gold-finger']) {
     const markup = fs.readFileSync(path.join(root, `pages/${page}/${page}.wxml`), 'utf8');
     assert.match(markup, /import src="..\/..\/templates\/gold-finger-table.wxml"/);

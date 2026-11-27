@@ -4,7 +4,7 @@ const { resourceList } = require('./resource-links');
 const { refreshDarkFundQuota, serviceActiveAt, closeDarkFundActiveAt } = require('./membership');
 
 function goldAccess(user) {
-  return !!(user && Number(user.goldExpire) > Date.now());
+  return !!user;
 }
 
 function reviewModeEnabled(data) {
@@ -29,16 +29,20 @@ function pubUser(user) {
     vip, vipPlan, vipExpire, vipPermanent, vipActivatedAt,
     darkFundVipRemaining, darkFundVipMonth,
     darkFundServiceMonth, darkFundServicePeriodStart, darkFundServicePeriodExpire,
-    goldQuotaGiftMigrated,
+    goldQuotaGiftMigrated, bundledGoldRepairV1,
+    desc, profileDescCustomized, fans, lastLoginDay, lastLoginDate, loginStreak,
     ...safe
   } = user;
   return {
     ...safe,
     webPasswordSet: Boolean(webPasswordHash && webPasswordSalt),
-    goldActive: Number(user.goldExpire) > Date.now(),
-    goldAccess: goldAccess(user),
+    goldActive: true,
+    goldAccess: true,
+    courseAccess: require('./course-policy').courseAccess(user),
     serviceActive: serviceActiveAt(user),
-    darkFundEnabled: user.darkFundEnabled === true,
+    rewardedAdExempt: serviceActiveAt(user),
+    darkFundUnlimited: serviceActiveAt(user),
+    darkFundEnabled: serviceActiveAt(user) || user.darkFundEnabled === true,
     decisionPioneerEnabled: user.decisionPioneerEnabled === true,
     darkFundRemaining: darkFundQuota.total,
     darkFundServiceRemaining: darkFundQuota.service,
@@ -50,15 +54,28 @@ function pubUser(user) {
 }
 
 // 小程序内容接口不直接暴露网盘地址
-function pubNote(note) {
+function pubNote(note, data = { notes: [] }) {
   if (!note) return note;
   const { courseUrl, baiduUrl, quarkUrl, room_id, roomId, link, play, liveUrl, resourceKind, ...safe } = note;
   const live = require('./live-course');
+  const policy = require('./course-policy');
+  const free = policy.isFree(note, data && typeof data === 'object' ? data : {notes:[]});
+  const teacherNames=[...new Set([
+    ...(Array.isArray(data?.liveTableAnchors)?data.liveTableAnchors:[]),
+    ...(Array.isArray(data?.notes)?data.notes.flatMap(item=>Array.isArray(item.liveAnchors)?item.liveAnchors:[]):[]),
+  ].map(name=>String(name||'').trim()).filter(Boolean))];
+  const tags = live.isLiveCourse(note) ? [
+    ...live.courseState(note).liveTags,
+    ...(free ? [{key:'free',label:'免费课程'}] : []),
+    ...[...new Set((note.liveAnchors||[]).map(name=>policy.teacherLabel(name,teacherNames)).filter(Boolean))].map((label,i)=>({key:'teacher-'+i,label})),
+  ] : [];
   return {
     ...safe,
     ...(live.isLiveCourse(note) ? { ...live.courseState(note), title: live.courseTitle(note.title, note.liveStartTime), content: live.courseContent(note.content) } : (resourceKind ? { resourceKind } : {})),
     riskDisclaimerEnabled: note.riskDisclaimerEnabled !== false,
     hasResource: resourceList(note).length > 0,
+    free,
+    ...(live.isLiveCourse(note) ? { liveTags: tags } : {}),
   };
 }
 
@@ -66,8 +83,7 @@ function pubSettings(data) {
   const notes = (data && data.notes) || [];
   const raw = (data && data.settings) || {};
   const reviewMode = reviewModeEnabled(data);
-  const goldFingerEntryEnabled = !reviewMode && raw.goldFingerEntryEnabled !== false;
-  const featured = goldFingerEntryEnabled
+  const featured = !reviewMode
     ? notes.find((n) => n.id === raw.featuredNoteId && n.type === 'gold' && n.visible !== false)
       || notes.find((n) => n.type === 'gold' && n.visible !== false)
     : null;
@@ -78,7 +94,10 @@ function pubSettings(data) {
   return {
     reviewModeEnabled: reviewMode,
     rewardedAdEnabled: raw.rewardedAdEnabled === true,
-    goldFingerEntryEnabled,
+    goldFingerEntryEnabled: !reviewMode,
+    tonghuaHotEnabled: raw.tonghuaHotEnabled === true,
+    calendarEnabled: raw.calendarEnabled === true,
+    darkFundRankingEnabled: raw.darkFundRankingEnabled === true,
     rewardedVideoAdUnitId: publicAdUnitId(raw.rewardedVideoAdUnitId),
     goldRewardedVideoAdUnitId: publicAdUnitId(raw.goldRewardedVideoAdUnitId),
     articleAdUnitId: publicAdUnitId(raw.articleAdUnitId),

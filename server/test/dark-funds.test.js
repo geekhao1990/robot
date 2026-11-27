@@ -37,6 +37,7 @@ function setup(options = {}) {
   const fetchCloseStub = async () => {
     closeFetchCount += 1;
     if (options.closeResult) return options.closeResult;
+    if (options.closeError) throw options.closeError;
     throw Object.assign(new Error('盘后数据接口尚未配置，可改用采集器查询'), { status: 503 });
   };
   const mod = { exports: {} };
@@ -91,6 +92,33 @@ function successCallback(order) {
   };
 }
 
+test('service plans grant ordinary-query privileges but never enable decision queries', async () => {
+  const closeResult = require('../src/dark-fund-close').normalizeCloseDarkFund(require('../src/dark-fund-close').SAMPLE_CLOSE_PAYLOAD,'600105');
+  const {data,call}=setup({closeResult,isReusableCloseResult:()=>true});
+  Object.assign(data.users[0],{serviceExpire:Date.now()+86400000,darkFundEnabled:false,decisionPioneerEnabled:false,darkFundRemaining:0,darkFundManualRemaining:0,goldExpire:0});
+  const state=await call('GET','/api/dark-funds/trade-date');
+  assert.equal(state.darkFundUnlimited,true);assert.equal(state.rewardedAdExempt,true);assert.equal(state.decisionPioneerEnabled,false);
+  assert.equal(state.serviceExpireAt,data.users[0].serviceExpire);
+  for(const [index,url] of ['/api/dark-funds/orders/close','/api/dark-funds/orders/gold','/api/dark-funds/orders/gold'].entries()){
+    const result=await call('POST',url,{stockCode:'600105',request_id:'service_unlimited_'+index});
+    assert.equal(result.quotaSource,'service_unlimited');
+  }
+  await assert.rejects(call('POST','/api/dark-funds/orders',{stockCode:'600105',request_id:'service_decision_blocked'}),{status:403});
+  data.users[0].decisionPioneerEnabled=true;
+  const decision=await call('POST','/api/dark-funds/orders',{stockCode:'600105',request_id:'service_decision_enabled'});
+  assert.equal(decision.quotaSource,'service_unlimited');
+  assert.equal(data.users[0].darkFundManualRemaining,0);assert.equal(data.users[0].goldDarkFundLastUsedDate,undefined);
+  const first=data.darkFundOrders[0];
+  const same=await call('POST','/api/dark-funds/orders/close',{stockCode:'600105',request_id:first.clientRequestId});
+  assert.equal(same.duplicate,true);assert.equal(data.darkFundOrders.length,4);
+  data.users[0].serviceExpire=Date.now()-1;
+  await assert.rejects(call('POST','/api/dark-funds/orders/close',{stockCode:'600105',request_id:'expired_service_001'}),{status:403});
+  const expired=await call('GET','/api/dark-funds/trade-date');assert.equal(expired.darkFundUnlimited,false);assert.equal(expired.rewardedAdExempt,false);
+  const failed=setup({dispatchError:true});Object.assign(failed.data.users[0],{serviceExpire:Date.now()+86400000,darkFundManualRemaining:3});
+  await assert.rejects(failed.call('POST','/api/dark-funds/orders',{stockCode:'600105',request_id:'service_failed_001'}));
+  assert.equal(failed.data.users[0].darkFundManualRemaining,3);
+});
+
 test('legacy trading-date without isTradingTime still serves the trade-date endpoint', async () => {
   const { call } = setup({ legacyTradingDate: true });
   const result = await call('GET', '/api/dark-funds/trade-date');
@@ -118,6 +146,7 @@ test('unused users receive one ordinary-only trial; repeat visits and concurrent
     const quota = await call('GET','/api/dark-funds/trade-date');
     assert.equal(quota.remaining,1);
     assert.equal(quota.ordinaryTrialRemaining,1);
+    assert.equal(quota.permanentRemaining,1);
   }
   await assert.rejects(call('POST','/api/dark-funds/orders/intraday',{stockCode:'600105',request_id:'trial_intraday_01'}),{status:403});
   const results = await Promise.allSettled([1,2].map(i=>call('POST','/api/dark-funds/orders/close',{stockCode:'600105',request_id:`trial_concurrent_${i}`})));
@@ -314,6 +343,26 @@ test('active gold membership grants one successful close query per Beijing day w
   }), { status: 409 });
   assert.equal(closeFetchCount(), 1);
   assert.equal(data.users[0].darkFundRemaining, beforeQuota);
+});
+
+test('close source errors return user-friendly messages without exposing upstream details', async () => {
+  const cases = [
+    [502, '源站用户名密码错误：example-secret', 503, '资金查询暂时不可用'],
+    [429, 'upstream auth rate limited: example-secret', 503, '资金查询暂时繁忙'],
+    [504, 'upstream: example-secret', 504, '资金数据响应超时'],
+    [404, 'upstream: example-secret', 404, '暂未查到这只股票'],
+    [502, 'upstream: example-secret', 502, '暂时无法获取资金数据'],
+  ];
+  for (const [status, detail, expectedStatus, message] of cases) {
+    const { data, call } = setup({ closeError: Object.assign(new Error(detail), { status }) });
+    await assert.rejects(call('POST', '/api/dark-funds/orders/close', { stockCode: '600105', request_id: 'close_error_example' }), error => {
+      assert.equal(error.status, expectedStatus);
+      assert.ok(error.message.includes(message));
+      assert.ok(!error.message.includes('example-secret'));
+      return true;
+    });
+    assert.equal(data.darkFundOrders.length, 0);
+  }
 });
 
 test('gold daily close query rejects expired membership and failed upstream does not consume the daily benefit', async () => {
@@ -566,4 +615,64 @@ test('只开通决策拼单也可以使用盘中采集且不能使用盘后查�
   await assert.rejects(call('POST', '/api/dark-funds/orders/close', {
     stockCode: '600105', request_id: 'decision_only_close_001',
   }), { status: 403 });
+});
+
+test('单次支付后并发续查只创建一个普通工单并扣一次', async () => {
+  const { normalizeCloseDarkFund, SAMPLE_CLOSE_PAYLOAD } = require('../src/dark-fund-close');
+  const { call, data } = setup({ closeResult: normalizeCloseDarkFund(SAMPLE_CLOSE_PAYLOAD, '600105') });
+  const body = { stockCode: '600105', request_id: 'df_paid_DFP20261121' };
+  const submit = () => call('POST', '/api/dark-funds/orders/close', body);
+  const [first, second] = await Promise.all([submit(), submit()]);
+  assert.equal(first.orderId, second.orderId);
+  assert.equal(data.darkFundOrders.length, 1);
+  assert.equal(data.users[0].darkFundRemaining, 1);
+});
+
+test('watchlist refresh creates one ordinary order and preserves free credits', async () => {
+  const { normalizeCloseDarkFund, SAMPLE_CLOSE_PAYLOAD } = require('../src/dark-fund-close');
+  const result = normalizeCloseDarkFund(SAMPLE_CLOSE_PAYLOAD, '600105');
+  const { data, call, collectorDispatchCount } = setup({ closeResult: result, isReusableCloseResult: () => true });
+  const [user] = data.users;
+  user.darkFundRemaining = 1;
+  user.darkFundTrialRemaining = 1;
+  const seeded = { id: 'previous-order', userId: user.id, stockCode: '600105', status: 'READY', snapshot: { result } };
+  data.darkFundOrders.push(seeded);
+  const item = '/api/dark-funds/watchlist/600105';
+  await assert.rejects(call('PUT', item, { orderId: seeded.id }, 'Bearer u2'), { status: 404 });
+  assert.equal((await call('PUT', item, { orderId: seeded.id })).saved, true);
+  assert.equal((await call('GET', item)).result.stockCode, '600105');
+  assert.equal((await call('GET', '/api/dark-funds/watchlist', {}, 'Bearer u2')).list.length, 0);
+  const body = { request_id: 'stock_watchlist_refresh', query_mode: 'intraday', benefit: 'gold_daily' };
+  const refresh = await call('POST', item + '/refresh', body);
+  const duplicate = await call('POST', item + '/refresh', body);
+  assert.equal(duplicate.orderId, refresh.orderId);
+  assert.equal(data.darkFundOrders.length, 2);
+  assert.equal(data.darkFundOrders[1].watchlistRefresh, true);
+  assert.equal(data.darkFundOrders[1].queryMode, 'close');
+  assert.notEqual(data.darkFundOrders[1].quotaSource, 'gold_daily');
+  assert.equal(user.darkFundRemaining, 0);
+  assert.equal(user.darkFundTrialRemaining, 1);
+  assert.equal(user.goldDarkFundLastUsedDate, undefined);
+  assert.equal(collectorDispatchCount(), 0);
+  assert.equal((await call('GET', item)).orderId, refresh.orderId);
+  await assert.rejects(call('POST', item + '/refresh', { request_id: 'another_watchlist_refresh' }), { status: 403 });
+  assert.equal(user.darkFundTrialRemaining, 1);
+  assert.equal((await call('DELETE', item)).saved, false);
+  await assert.rejects(call('GET', item), { status: 404 });
+});
+
+test('a visible ranking snapshot can be saved and opened without charging for another query', async () => {
+  const { normalizeCloseDarkFund, SAMPLE_CLOSE_PAYLOAD } = require('../src/dark-fund-close');
+  const result = normalizeCloseDarkFund(SAMPLE_CLOSE_PAYLOAD, '600105');
+  const { data, call, closeFetchCount } = setup();
+  data.settings = { darkFundRankingEnabled: true };
+  data.darkFundRankings = { [result.tradeDate]: { tradeDate: result.tradeDate, inflow: [{ stockCode: '600105' }], results: { '600105': result } } };
+  const visible = await call('GET', '/api/dark-funds/ranking/600105');
+  assert.equal(visible.result.tradeDate, result.tradeDate);
+  await call('PUT', '/api/dark-funds/watchlist/600105', { rankingDate: result.tradeDate });
+  const list = await call('GET', '/api/dark-funds/watchlist');
+  assert.equal(list.list[0].main, result.days.at(-1).main);
+  assert.equal((await call('GET', '/api/dark-funds/watchlist/600105')).rankingDate, result.tradeDate);
+  assert.equal(closeFetchCount(), 0);
+  assert.equal(data.darkFundOrders.length, 0);
 });

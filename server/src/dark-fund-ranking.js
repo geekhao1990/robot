@@ -1,3 +1,4 @@
+const { snapshotKind } = require('./dark-fund-orders');
 const { lookupStock } = require('./stock-lookup');
 const { chinaToday, isTradingDay } = require('./trading-date');
 
@@ -107,7 +108,7 @@ function isCloseRankingResult(result, stockCode, tradeDate) {
   return Boolean(result
     && result.type === 'close_snapshot'
     && Number(result.validationVersion) >= 2
-    && String(result.kind || '').toLowerCase() === 'close'
+    && snapshotKind(result) === 'close'
     && normalizedCode(result.stockCode) === normalizedCode(stockCode)
     && String(result.tradeDate || '') === String(tradeDate || ''));
 }
@@ -163,7 +164,7 @@ async function mapConcurrent(items, concurrency, worker) {
   return output;
 }
 
-async function generateRanking({ data, payload, tradeDate, fetchClose, concurrency = 3, onProgress = null }) {
+async function generateRanking({ data, payload, tradeDate, fetchClose, concurrency = 3, onProgress = null, shouldStop = null }) {
   const candidates = normalizeCandidates(payload);
   let processedCount = 0;
   let successCount = 0;
@@ -171,6 +172,11 @@ async function generateRanking({ data, payload, tradeDate, fetchClose, concurren
   let cacheHitCount = 0;
   let lastError = '';
   const processed = await mapConcurrent(candidates, concurrency, async (candidate) => {
+    if (typeof shouldStop === 'function' && shouldStop()) {
+      const error = new Error('暗盘榜已手动关闭');
+      error.code = 'RANKING_STOPPED';
+      throw error;
+    }
     let outcome;
     if (typeof onProgress === 'function') {
       await onProgress({

@@ -3,12 +3,14 @@ const db = require('../db');
 const auth = require('../auth');
 const { pubSettings, goldAccess } = require('../util');
 const { TYPE_LABELS, normalizeType, typeLabel, typeForCategory } = require('../content-types');
-const { refreshDarkFundQuota, setManualDarkFundQuota, addManualDarkFundQuota, activateCloseDarkFund, closeDarkFundActiveAt, closeDarkFundDay } = require('../membership');
+const { refreshDarkFundQuota, setManualDarkFundQuota, addManualDarkFundQuota, activateCloseDarkFund, activateCourse, closeDarkFundActiveAt, closeDarkFundDay } = require('../membership');
 const { normalizeResourceLinks } = require('../resource-links');
 const crypto = require('crypto');
 const goldFingerSync = require('../gold-finger-sync');
+const goldShare = require('../gold-share');
 const liveTableSync = require('../live-table-sync');
 const liveReplay = require('../live-replay');
+const darkFundClose = require('../dark-fund-close');
 const { notifyFollowersOfNote, pushNotification } = require('../notifications');
 const { URL } = require('url');
 const { latestRanking, publicRanking } = require('../dark-fund-ranking');
@@ -17,6 +19,7 @@ const middayRanking = require('../dark-fund-midday-ranking');
 const { buildMonitoringStats } = require('../monitoring-stats');
 const { setPassword, generateTemporaryPassword } = require('../user-password');
 const { paymentOrderView } = require('../payment-orders');
+const { encryptSecret, decryptSecret } = require('../secret-store');
 
 module.exports = function register(router, HttpError) {
   const baseCategories = Object.values(TYPE_LABELS);
@@ -25,6 +28,11 @@ module.exports = function register(router, HttpError) {
     const category = cleanCategory(value) || typeLabel(normalizeType(fallbackType));
     if (!data.categories.includes(category)) throw new HttpError(400, '请选择有效的笔记类型');
     return { category, type: typeForCategory(category) };
+  };
+  const normalizeTags = (value) => {
+    if (!Array.isArray(value)) return [];
+    return [...new Set(value.map((item) => String(item || '').trim().replace(/^#/, '')).filter(Boolean))]
+      .slice(0, 20).map((item) => item.slice(0, 30));
   };
   const requireAuth = (ctx) => {
     if (!auth.isAdmin(ctx.headers.authorization)) throw new HttpError(401, '未登录或登录失效');
@@ -92,12 +100,36 @@ module.exports = function register(router, HttpError) {
   });
 
   // ---------- 功能设置 ----------
+  const localDateTimeInput = (value) => {
+    const timestamp = Number(value) || 0;
+    if (!timestamp) return '';
+    return new Date(timestamp + 8 * 3600000).toISOString().slice(0, 16);
+  };
+  const parseLocalDateTimeInput = (value) => {
+    const text = String(value || '').trim();
+    if (!text) return 0;
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text)) return NaN;
+    return Date.parse(text + ':00+08:00');
+  };
   const adminCloseSettings = (data) => {
     const settings = data.settings || {};
+    const freeUntil = Number(settings.liveCoursesAllFreeUntil) || 0;
     return {
+      liveCoursesAllFreeEnabled: settings.liveCoursesAllFreeEnabled === true && freeUntil > Date.now(),
+      liveCoursesAllFreeUntil: freeUntil,
+      liveCoursesAllFreeUntilLocal: localDateTimeInput(freeUntil),
+      liveCoursesAllFreeActive: settings.liveCoursesAllFreeEnabled === true && freeUntil > Date.now(),
+      replayDingTalkConfigured: !!settings.replayRobotToken,
+      replayFeishuConfigured: !!settings.replayFeishuToken,
+      replayRobotConfigured: !!(settings.replayRobotToken || settings.replayFeishuToken),
+      featuredNoteId: settings.featuredNoteId || '',
       darkFundCloseApiUrl: String(settings.darkFundCloseApiUrl || process.env.DARK_FUND_CLOSE_API_URL || 'https://fundflow.shiluan.space').trim(),
       darkFundCloseUsername: String(settings.darkFundCloseUsername || process.env.DARK_FUND_CLOSE_USERNAME || '').trim(),
       darkFundClosePasswordConfigured: !!(settings.darkFundClosePassword || process.env.DARK_FUND_CLOSE_PASSWORD),
+      goldFingerSourceUsername: String(settings.goldFingerSourceUsername || process.env.GOLD_FINGER_SOURCE_USERNAME || '').trim(),
+      goldFingerSourcePasswordConfigured: !!(settings.goldFingerSourcePassword || process.env.GOLD_FINGER_SOURCE_PASSWORD),
+      liveCourseSourceUsername: String(settings.liveCourseSourceUsername || process.env.LIVETABLE_SOURCE_USERNAME || process.env.GOLD_FINGER_SOURCE_USERNAME || '').trim(),
+      liveCourseSourcePasswordConfigured: !!(settings.liveCourseSourcePassword || process.env.LIVETABLE_SOURCE_PASSWORD || process.env.GOLD_FINGER_SOURCE_PASSWORD),
     };
   };
 
@@ -111,7 +143,40 @@ module.exports = function register(router, HttpError) {
     };
   });
 
-  router.put('/api/admin/settings', (ctx) => {
+  function applyReviewMode(data, enabled) {
+    const previousReviewMode = data.settings?.reviewModeEnabled === true;
+    if (previousReviewMode !== enabled) {
+      for (const note of data.notes) note.visible = !enabled;
+    }
+    data.settings ||= {};
+    data.settings.reviewModeEnabled = enabled;
+  }
+
+  router.put('/api/admin/settings/review-mode', (ctx) => {
+    requireAuth(ctx);
+    const enabled = ctx.body?.reviewModeEnabled;
+    if (typeof enabled !== 'boolean') throw new HttpError(400, '请选择开启或关闭过审模式');
+    const data = db.get();
+    applyReviewMode(data, enabled);
+    db.save();
+    const hidden = data.notes.filter(note => note.visible === false).length;
+    return { reviewModeEnabled: enabled, hidden, visible: data.notes.length - hidden };
+  });
+
+  router.put('/api/admin/settings/feature-switch', (ctx) => {
+    requireAuth(ctx);
+    const { key, enabled } = ctx.body || {};
+    if (!['tonghuaHotEnabled', 'calendarEnabled'].includes(key) || typeof enabled !== 'boolean') {
+      throw new HttpError(400, '无效的功能开关');
+    }
+    const data = db.get();
+    data.settings ||= {};
+    data.settings[key] = enabled;
+    db.save();
+    return { key, enabled };
+  });
+
+  router.put('/api/admin/settings', async (ctx) => {
     requireAuth(ctx);
     const d = db.get();
     const b = ctx.body || {};
@@ -120,16 +185,37 @@ module.exports = function register(router, HttpError) {
     if (reviewModeSupplied && typeof b.reviewModeEnabled !== 'boolean') {
       throw new HttpError(400, '过审模式开关必须为布尔值');
     }
-    const reviewModeEnabled = reviewModeSupplied
-      ? b.reviewModeEnabled
-      : oldSettings.reviewModeEnabled === true;
-    const goldEntryEnabledSupplied = Object.prototype.hasOwnProperty.call(b, 'goldFingerEntryEnabled');
-    if (goldEntryEnabledSupplied && typeof b.goldFingerEntryEnabled !== 'boolean') {
-      throw new HttpError(400, '底部红色加号开关必须为布尔值');
+    const tonghuaHotSupplied = Object.prototype.hasOwnProperty.call(b, 'tonghuaHotEnabled');
+    const calendarSupplied = Object.prototype.hasOwnProperty.call(b, 'calendarEnabled');
+    if (tonghuaHotSupplied && typeof b.tonghuaHotEnabled !== 'boolean') {
+      throw new HttpError(400, '同花热点更新开关必须为布尔值');
     }
-    const goldFingerEntryEnabled = goldEntryEnabledSupplied
-      ? b.goldFingerEntryEnabled
-      : oldSettings.goldFingerEntryEnabled !== false;
+    if (calendarSupplied && typeof b.calendarEnabled !== 'boolean') {
+      throw new HttpError(400, '潜伏日历更新开关必须为布尔值');
+    }
+    const liveCoursesFreeEnabledSupplied = Object.prototype.hasOwnProperty.call(b, 'liveCoursesAllFreeEnabled');
+    if (liveCoursesFreeEnabledSupplied && typeof b.liveCoursesAllFreeEnabled !== 'boolean') {
+      throw new HttpError(400, '直播课限时免费开关必须为布尔值');
+    }
+    let liveCoursesAllFreeEnabled = liveCoursesFreeEnabledSupplied
+      ? b.liveCoursesAllFreeEnabled : oldSettings.liveCoursesAllFreeEnabled === true;
+    let liveCoursesAllFreeUntil = Object.prototype.hasOwnProperty.call(b, 'liveCoursesAllFreeUntil')
+      ? parseLocalDateTimeInput(b.liveCoursesAllFreeUntil)
+      : Number(oldSettings.liveCoursesAllFreeUntil) || 0;
+    if (!Number.isFinite(liveCoursesAllFreeUntil)) {
+      throw new HttpError(400, '请输入有效的直播课免费结束时间');
+    }
+    if (liveCoursesAllFreeEnabled) {
+      if (!liveCoursesAllFreeUntil || liveCoursesAllFreeUntil <= Date.now()) {
+        throw new HttpError(400, '直播课限时免费必须设置未来的结束时间');
+      }
+    } else {
+      liveCoursesAllFreeUntil = 0;
+    }
+    const darkFundRankingSupplied = Object.prototype.hasOwnProperty.call(b, 'darkFundRankingEnabled');
+    if (darkFundRankingSupplied && typeof b.darkFundRankingEnabled !== 'boolean') {
+      throw new HttpError(400, '今日暗盘榜更新开关必须为布尔值');
+    }
     if (typeof b.rewardedAdEnabled !== 'boolean') {
       throw new HttpError(400, '广告开关必须为布尔值');
     }
@@ -166,8 +252,19 @@ module.exports = function register(router, HttpError) {
     if (hotSearch.length > 20 || hotSearch.some((item) => item.length > 20)) {
       throw new HttpError(400, '热门搜索最多20项，每项不超过20个字');
     }
-    if (!d.notes.some((n) => n.id === b.featuredNoteId && n.type === 'gold')) {
+    if ((b.featuredNoteId || d.notes.some(n => n.type === 'gold')) && !d.notes.some((n) => n.id === b.featuredNoteId && n.type === 'gold')) {
       throw new HttpError(400, '请选择金手指类型的入口笔记');
+    }
+    let replayRobotToken;
+    const dingTalkWebhook = b.replayDingTalkWebhookToken || b.replayRobotWebhookToken;
+    if (dingTalkWebhook) {
+      try { replayRobotToken = liveReplay.robot.tokenFromWebhook(dingTalkWebhook); }
+      catch (e) { throw new HttpError(400, e.message); }
+    }
+    let replayFeishuToken;
+    if (b.replayFeishuWebhookToken) {
+      try { replayFeishuToken = liveReplay.robot.feishuTokenFromWebhook(b.replayFeishuWebhookToken); }
+      catch (e) { throw new HttpError(400, e.message); }
     }
     const urlSupplied = Object.prototype.hasOwnProperty.call(b, 'darkFundCloseApiUrl');
     const usernameSupplied = Object.prototype.hasOwnProperty.call(b, 'darkFundCloseUsername');
@@ -184,20 +281,131 @@ module.exports = function register(router, HttpError) {
     if (darkFundCloseUsername.length > 128) throw new HttpError(400, '盘后数据源账号不能超过128个字符');
     const enteredPassword = passwordSupplied ? String(b.darkFundClosePassword || '') : '';
     if (enteredPassword.length > 512) throw new HttpError(400, '盘后数据源密码不能超过512个字符');
-    const darkFundClosePassword = enteredPassword || oldSettings.darkFundClosePassword || '';
+    const oldDarkFundClosePassword = String(oldSettings.darkFundClosePassword || '');
+    const oldDarkFundClosePasswordPlain = decryptSecret(oldDarkFundClosePassword, 'darkFundClosePassword');
+    const darkFundClosePassword = enteredPassword
+      ? encryptSecret(enteredPassword, 'darkFundClosePassword')
+      : oldDarkFundClosePassword
+        ? encryptSecret(oldDarkFundClosePasswordPlain, 'darkFundClosePassword')
+        : '';
+    const oldSourceSettings = adminCloseSettings(d);
+    const goldUsername = String(Object.prototype.hasOwnProperty.call(b, 'goldFingerSourceUsername')
+      ? b.goldFingerSourceUsername : oldSettings.goldFingerSourceUsername || '').trim();
+    const goldPassword = String(Object.prototype.hasOwnProperty.call(b, 'goldFingerSourcePassword')
+      ? b.goldFingerSourcePassword : '').trim();
+    const liveUsername = String(Object.prototype.hasOwnProperty.call(b, 'liveCourseSourceUsername')
+      ? b.liveCourseSourceUsername : oldSettings.liveCourseSourceUsername || '').trim();
+    const livePassword = String(Object.prototype.hasOwnProperty.call(b, 'liveCourseSourcePassword')
+      ? b.liveCourseSourcePassword : '').trim();
+    if (goldUsername.length > 128 || liveUsername.length > 128) throw new HttpError(400, '源站账号不能超过128个字符');
+    if (goldPassword.length > 512 || livePassword.length > 512) throw new HttpError(400, '源站密码不能超过512个字符');
+    const oldGoldPassword = String(oldSettings.goldFingerSourcePassword || '');
+    const oldLivePassword = String(oldSettings.liveCourseSourcePassword || '');
+    const oldGoldPasswordPlain = decryptSecret(oldGoldPassword, 'goldFingerSourcePassword');
+    const oldLivePasswordPlain = decryptSecret(oldLivePassword, 'liveCourseSourcePassword');
+    const goldPasswordFinal = goldPassword || oldGoldPasswordPlain || process.env.GOLD_FINGER_SOURCE_PASSWORD || '';
+    const livePasswordFinal = livePassword || oldLivePasswordPlain
+      || process.env.LIVETABLE_SOURCE_PASSWORD || goldPasswordFinal;
+    const goldPasswordStored = goldPassword
+      ? encryptSecret(goldPassword, 'goldFingerSourcePassword')
+      : oldGoldPassword
+        ? encryptSecret(oldGoldPasswordPlain, 'goldFingerSourcePassword')
+        : '';
+    const livePasswordStored = livePassword
+      ? encryptSecret(livePassword, 'liveCourseSourcePassword')
+      : oldLivePassword
+        ? encryptSecret(oldLivePasswordPlain, 'liveCourseSourcePassword')
+        : '';
+    const goldBaseUrl = String(process.env.GOLD_FINGER_SOURCE_URL || '').trim();
+    const liveBaseUrl = String(process.env.LIVETABLE_SOURCE_URL || goldBaseUrl).trim();
+    const goldChanged = goldUsername !== oldSourceSettings.goldFingerSourceUsername || !!goldPassword;
+    const liveChanged = liveUsername !== oldSourceSettings.liveCourseSourceUsername || !!livePassword;
+    const goldLiveSessionEnabled = d.settings?.goldLiveSourceSessionEnabled !== false;
+    if (goldChanged && goldLiveSessionEnabled) {
+      try {
+        await goldFingerSync.validateSourceCredentials({ baseUrl: goldBaseUrl, username: goldUsername, password: goldPasswordFinal }, 'gold');
+      } catch (error) {
+        throw new HttpError(400, `金手指源站账号校验失败：${error.message}`);
+      }
+    }
+    if (liveChanged && goldLiveSessionEnabled) {
+      try {
+        await goldFingerSync.validateSourceCredentials({ baseUrl: liveBaseUrl, username: liveUsername, password: livePasswordFinal }, 'live');
+      } catch (error) {
+        throw new HttpError(400, `直播课源站账号校验失败：${error.message}`);
+      }
+    }
+    const reviewModeEnabled = reviewModeSupplied ? b.reviewModeEnabled : d.settings?.reviewModeEnabled === true;
+    if (reviewModeSupplied) applyReviewMode(d, reviewModeEnabled);
     d.settings = {
       rewardedAdEnabled: !!(adUnits.rewardedVideoAdUnitId || adUnits.goldRewardedVideoAdUnitId),
-      goldFingerEntryEnabled,
       reviewModeEnabled,
+      liveCoursesAllFreeEnabled,
+      liveCoursesAllFreeUntil,
+      tonghuaHotEnabled: tonghuaHotSupplied ? b.tonghuaHotEnabled : d.settings?.tonghuaHotEnabled === true,
+      calendarEnabled: calendarSupplied ? b.calendarEnabled : d.settings?.calendarEnabled === true,
+      darkFundRankingEnabled: darkFundRankingSupplied ? b.darkFundRankingEnabled : d.settings?.darkFundRankingEnabled === true,
+      goldLiveSourceSessionEnabled: d.settings?.goldLiveSourceSessionEnabled !== false,
+      fundflowSourceSessionEnabled: d.settings?.fundflowSourceSessionEnabled !== false,
       ...adUnits,
       featuredNoteId: b.featuredNoteId,
+      replayRobotToken: replayRobotToken || d.settings?.replayRobotToken || '',
+      replayFeishuToken: replayFeishuToken || d.settings?.replayFeishuToken || '',
       darkFundCloseApiUrl,
       darkFundCloseUsername,
       darkFundClosePassword,
+      goldFingerSourceUsername: goldUsername,
+      goldFingerSourcePassword: goldPasswordStored,
+      liveCourseSourceUsername: liveUsername,
+      liveCourseSourcePassword: livePasswordStored,
     };
     d.hotSearch = hotSearch;
-    db.save();
+    await db.save();
     return { ...pubSettings(d), ...adminCloseSettings(d), hotSearch };
+  });
+
+  router.get('/api/admin/source-sessions/status', (ctx) => {
+    requireAuth(ctx);
+    return {
+      goldLive: goldFingerSync.sourceSessionStatus(),
+      fundflow: darkFundClose.closeSessionStatus(),
+    };
+  });
+
+  router.put('/api/admin/source-sessions/gold-live', async (ctx) => {
+    requireAuth(ctx);
+    if (typeof ctx.body?.loggedIn !== 'boolean') throw new HttpError(400, '请选择登录或登出');
+    const data = db.get();
+    data.settings ||= {};
+    data.settings.goldLiveSourceSessionEnabled = ctx.body.loggedIn;
+    await db.save();
+    try {
+      if (ctx.body.loggedIn) return await goldFingerSync.loginSourceSessions();
+      const logout = await goldFingerSync.logoutSourceSessions();
+      return { ...goldFingerSync.sourceSessionStatus(), remote: logout.remote, sessionsBefore: logout.sessions };
+    } catch (error) {
+      data.settings.goldLiveSourceSessionEnabled = false;
+      await db.save();
+      throw new HttpError(502, error.message || '源站会话切换失败');
+    }
+  });
+
+  router.put('/api/admin/source-sessions/fundflow', async (ctx) => {
+    requireAuth(ctx);
+    if (typeof ctx.body?.loggedIn !== 'boolean') throw new HttpError(400, '请选择登录或登出');
+    const data = db.get();
+    data.settings ||= {};
+    data.settings.fundflowSourceSessionEnabled = ctx.body.loggedIn;
+    await db.save();
+    try {
+      if (ctx.body.loggedIn) return await darkFundClose.loginCloseSession();
+      const logout = await darkFundClose.logoutCloseSession();
+      return { ...darkFundClose.closeSessionStatus(), remote: logout.remote, sessionsBefore: logout.sessions };
+    } catch (error) {
+      data.settings.fundflowSourceSessionEnabled = false;
+      await db.save();
+      throw new HttpError(Number(error?.status) || 502, error.message || 'fundflow 源站会话切换失败');
+    }
   });
 
   // ---------- 今日收盘暗盘榜 ----------
@@ -207,6 +415,15 @@ module.exports = function register(router, HttpError) {
       ranking: publicRanking(latestRanking(db.get())),
       sync: darkFundRankingSync.getStatus(),
     };
+  });
+
+  router.put('/api/admin/dark-fund-ranking/enabled', (ctx) => {
+    requireAuth(ctx);
+    if (typeof ctx.body?.enabled !== 'boolean') throw new HttpError(400, '请选择开启或关闭');
+    db.get().settings ||= {};
+    db.get().settings.darkFundRankingEnabled = ctx.body.enabled;
+    db.save();
+    return darkFundRankingSync.getStatus();
   });
 
   router.post('/api/admin/dark-fund-ranking/generate', async (ctx) => {
@@ -343,6 +560,46 @@ module.exports = function register(router, HttpError) {
   router.post('/api/admin/gold-finger/sync-now', async (ctx) => {
     requireAuth(ctx);
     return goldFingerSync.manualSync();
+  });
+
+  const goldShareStatus = () => {
+    const data = db.get();
+    const record = goldShare.latestRecord(data);
+    const delivery = goldShare.deliveryStatus(data, record?.date || '');
+    const stored = record && data.goldShareBotDeliveries?.[record.date];
+    return {
+      date: record?.date || '',
+      imageUrl: stored?.posterUrl || '',
+      generatedAt: Number(stored?.generatedAt) || 0,
+      robots: goldShare.robotConfiguration(data),
+      delivery,
+    };
+  };
+  const resendGoldShare = async () => {
+    const data = db.get();
+    const poster = await goldShare.send({ manual: true });
+    return {
+      date: poster.record.date,
+      imageUrl: poster.posterUrl || poster.url,
+      generatedAt: poster.generatedAt,
+      robots: goldShare.robotConfiguration(data),
+      delivery: {
+        state: poster.state || 'pending',
+        error: poster.error || '',
+        updatedAt: Number(poster.updatedAt) || 0,
+        channels: poster.channels || {},
+      },
+    };
+  };
+
+  router.get('/api/admin/gold-finger/share', async (ctx) => {
+    requireAuth(ctx);
+    return goldShareStatus();
+  });
+
+  router.post('/api/admin/gold-finger/share/resend', async (ctx) => {
+    requireAuth(ctx);
+    return resendGoldShare();
   });
 
   router.put('/api/admin/gold-finger/:date', (ctx) => {
@@ -485,6 +742,11 @@ module.exports = function register(router, HttpError) {
   router.post('/api/admin/dark-fund-midday-ranking/generate',ctx=>{requireAuth(ctx);return middayRanking.manualSync();});
   router.get('/api/admin/livetable/status', ctx => { requireAuth(ctx); return liveTableSync.getStatus(); });
   router.post('/api/admin/livetable/sync', ctx => { requireAuth(ctx); return liveTableSync.syncNow(); });
+  router.post('/api/admin/live-replay/:id/send-robot', async ctx => {
+    requireAuth(ctx);
+    try { return await liveReplay.robot.send(ctx.params.id, true); }
+    catch (e) { throw new HttpError(400, e.message); }
+  });
   router.get('/api/admin/live-replay/status', ctx => { requireAuth(ctx); return liveReplay.list(); });
   router.post('/api/admin/live-replay/check', ctx => { requireAuth(ctx); return liveReplay.environment(); });
   router.post('/api/admin/live-replay/config', async ctx => {
@@ -493,14 +755,67 @@ module.exports = function register(router, HttpError) {
     try { return await liveReplay.setEnabled(ctx.body.enabled); }
     catch (e) { throw new HttpError(400, e.message); }
   });
+  router.post('/api/admin/live-replay/:id/pause', async ctx => {
+    requireAuth(ctx);
+    if (typeof ctx.body?.paused !== 'boolean') throw new HttpError(400, '请选择停止或恢复此课程');
+    try { return await liveReplay.setTaskPaused(ctx.params.id, ctx.body.paused); }
+    catch (e) { throw new HttpError(400, e.message); }
+  });
   router.post('/api/admin/live-replay/:id/retry', async ctx => {
     requireAuth(ctx);
     try { return await liveReplay.retry(ctx.params.id); }
     catch (e) { throw new HttpError(400, e.message); }
   });
-  router.get('/api/admin/notes', (ctx) => { requireAuth(ctx); return db.get().notes; });
+  router.post('/api/admin/live-replay/:id/reset', async ctx => {
+    requireAuth(ctx);
+    if (ctx.body?.confirmed !== true) throw new HttpError(400, '请确认重置');
+    try { return await liveReplay.reset(ctx.params.id); }
+    catch (e) { throw new HttpError(400, e.message); }
+  });
+  router.post('/api/admin/live-replay/:id/source', async ctx => {
+    requireAuth(ctx);
+    if (ctx.body?.confirmed !== true || typeof ctx.body?.url !== 'string' || ctx.body.url.length > 2048) throw new HttpError(400, '请确认并填写课程回放地址');
+    try { return await liveReplay.supplementSource(ctx.params.id, ctx.body.url.trim()); }
+    catch (e) { throw new HttpError(400, e.message); }
+  });
+  router.get('/api/admin/course-free-teacher', (ctx) => {
+    requireAuth(ctx);
+    const data = db.get();
+    const policy = require('../course-policy');
+    policy.ensureRotation(data);
+    return {
+      date: data.courseFreeRotation?.date || '',
+      selected: policy.freeTeacher(data),
+      options: policy.freeTeacherOptions(data),
+      allFreeActive: !!policy.allLiveCoursesFreeUntil(data),
+    };
+  });
+  router.put('/api/admin/course-free-teacher', (ctx) => {
+    requireAuth(ctx);
+    const data = db.get();
+    const policy = require('../course-policy');
+    try {
+      const choice = policy.setFreeTeacher(data, ctx.body?.teacher);
+      db.save();
+      return {
+        ...choice,
+        label: policy.teacherLabel(choice.teacher),
+        options: policy.freeTeacherOptions(data),
+        allFreeActive: !!policy.allLiveCoursesFreeUntil(data),
+      };
+    } catch (error) {
+      throw new HttpError(400, error.message);
+    }
+  });
 
-  router.post('/api/admin/notes', (ctx) => {
+  router.get('/api/admin/notes', (ctx) => {
+    requireAuth(ctx);
+    const data=db.get(), policy=require('../course-policy'), live=require('../live-course');
+    if(policy.ensureRotation(data))db.save();
+    return data.notes.map(note=>live.isLiveCourse(note)?{...note,freePolicy:'daily_teacher',effectiveFree:policy.isFree(note,data),dailyFreeTeacher:policy.freeTeacher(data)}:note);
+  });
+
+  router.post('/api/admin/notes', async (ctx) => {
     requireAuth(ctx);
     const d = db.get();
     const b = ctx.body || {};
@@ -527,22 +842,24 @@ module.exports = function register(router, HttpError) {
       images: b.images || [],
       cover: (b.images && b.images[0]) || b.cover || '',
       coverRatio: b.coverRatio || 1.25,
-      tags: b.tags || [],
+      tags: normalizeTags(b.tags),
       likes: Number.isFinite(Number(b.likes)) ? Math.max(0, Math.round(Number(b.likes))) : crypto.randomInt(5, 101),
       collects: Number.isFinite(Number(b.collects)) ? Math.max(0, Math.round(Number(b.collects))) : crypto.randomInt(5, 101),
       riskDisclaimerEnabled: b.riskDisclaimerEnabled !== false,
-      visible: b.visible !== false,
+      visible: b.visible === true,
       free: type === 'live' ? b.free !== false : b.free === true,
       video: false,
       time: Date.now(),
     };
     d.notes.unshift(note);
     notifyFollowersOfNote(d, note);
-    db.save();
+    const queued = liveReplay.robot.track(note);
+    await db.save();
+    if (queued) liveReplay.robot.kick();
     return note;
   });
 
-  router.put('/api/admin/notes/:id', (ctx) => {
+  router.put('/api/admin/notes/:id', async (ctx) => {
     requireAuth(ctx);
     const d = db.get();
     const i = d.notes.findIndex((n) => n.id === ctx.params.id);
@@ -562,8 +879,9 @@ module.exports = function register(router, HttpError) {
     if (Object.prototype.hasOwnProperty.call(b, 'visible')) {
       note.visible = b.visible !== false;
     } else if (typeof note.visible !== 'boolean') {
-      note.visible = true;
+      note.visible = false;
     }
+    if (Object.prototype.hasOwnProperty.call(b, 'tags')) note.tags = normalizeTags(b.tags);
     if (Object.prototype.hasOwnProperty.call(b, 'free')) {
       note.free = b.free === true;
     } else if (typeof note.free !== 'boolean') {
@@ -594,9 +912,11 @@ module.exports = function register(router, HttpError) {
       note.author = { id: a.id, name: a.name, avatar: a.avatar };
     }
     if (Array.isArray(b.images)) note.cover = b.images[0] || '';
+    const queued = liveReplay.robot.track(note, d.notes[i]);
     d.notes[i] = note;
     if (!wasVisible && note.visible !== false) notifyFollowersOfNote(d, note);
-    db.save();
+    await db.save();
+    if (queued) liveReplay.robot.kick();
     return note;
   });
 
@@ -611,6 +931,9 @@ module.exports = function register(router, HttpError) {
       if (!nextGold) throw new HttpError(400, '请先新增另一篇金手指内容再删除');
       d.settings.featuredNoteId = nextGold.id;
     }
+    const replayRooms = Object.values(d.liveTableRooms || {}).filter(room => room.noteId === ctx.params.id);
+    for (const room of replayRooms) delete d.liveReplayJobs?.[room.room];
+    delete d.liveReplaySources?.[ctx.params.id];
     d.notes = d.notes.filter((n) => n.id !== ctx.params.id);
     db.save();
     return { ok: true };
@@ -664,9 +987,7 @@ module.exports = function register(router, HttpError) {
       avatar: b.avatar || 'https://app.nankaitechschool.com/assets/avatars/author-1.jpg',
       phone,
       phoneBoundAt: Date.now(),
-      desc: b.desc || '',
       remark: String(b.remark || '').trim().slice(0, 200),
-      fans: b.fans || 0,
       follows: b.follows || 0,
       likes: b.likes || 0,
       goldExpire: 0,
@@ -760,6 +1081,25 @@ module.exports = function register(router, HttpError) {
     d.users = d.users.filter((u) => u.id !== ctx.params.id);
     db.save();
     return { ok: true };
+  });
+
+  router.put('/api/admin/users/:id/course', async (ctx) => {
+    requireAuth(ctx);
+    const user = db.get().users.find(u => u.id === ctx.params.id);
+    if (!user) throw new HttpError(404, '用户不存在');
+    const body = ctx.body || {};
+    if (body.action === 'open') {
+      const days = Number(body.days);
+      if (![30, 365].includes(days)) throw new HttpError(400, '请选择一个月（30天）或一年（365天）');
+      if (user.courseAccessPermanent) throw new HttpError(409, '该用户已有永久课程权益');
+      activateCourse(user, days);
+    } else if (body.action === 'cancel') {
+      user.courseExpire = 0;
+      user.courseAccessPermanent = false;
+      // Do not revoke gold bought or gifted through a separate entitlement.
+    } else throw new HttpError(400, 'action 须为 open/cancel');
+    await db.save();
+    return adminUserView(user);
   });
 
   // 金手指支持自定义天数；调整有效期不会重复赠送暗盘次数。

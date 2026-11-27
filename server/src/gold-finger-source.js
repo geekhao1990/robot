@@ -32,7 +32,7 @@ function chartRecords(payload) {
     dates.add(date);
     const value = gp.get(ts), position = positions.get(ts);
     if (!gp.has(ts) || value < -100 || value > 100) throw new Error(`金手指${date}阴阳谱缺失或超出范围`);
-    if (!positions.has(ts) || position < 0 || position > 100) throw new Error(`金手指${date}仓位缺失或超出范围`);
+    if (!positions.has(ts) || position < 0 || position > 100) throw new Error(`金手指${date}建议水位缺失或超出范围`);
     const matches = ranges.filter(r => ts >= r.from && ts < r.to);
     if (matches.length !== 1) throw new Error(`金手指${date}趋势区间缺失或重叠`);
     // Match the source page exactly, including zero and integer rounding.

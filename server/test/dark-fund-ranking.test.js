@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { fetchThsHotList, generateRanking, isCloseRankingResult, normalizeCandidates, normalizeThsHotListResponse, publicRanking, rankingTitle } = require('../src/dark-fund-ranking');
-const { chinaMinutes, parseSchedule } = require('../src/dark-fund-ranking-sync');
+const { chinaMinutes, parseSchedule, batchRequestGapMs, noteBatchFailure } = require('../src/dark-fund-ranking-sync');
 
 function closeResult(stockCode, stockName, tradeDate, grey) {
   return {
@@ -137,4 +137,37 @@ test('daily ranking reports durable per-stock progress during a serial batch', a
   assert.equal(progress[3].processedCount, 2);
   assert.equal(progress[3].successCount, 2);
   assert.equal(progress[3].candidateCount, 2);
+});
+
+test('manual shutdown stops all remaining stocks after the in-flight request', async () => {
+  const tradeDate = '2026-09-30';
+  let enabled = true;
+  const fetched = [];
+  await assert.rejects(generateRanking({
+    data: {},
+    tradeDate,
+    concurrency: 1,
+    payload: { stocks: [{ stockCode: '600105' }, { stockCode: '600159' }] },
+    shouldStop: () => !enabled,
+    fetchClose: async (stockCode) => {
+      fetched.push(stockCode);
+      enabled = false;
+      return closeResult(stockCode, '测试股票', tradeDate, 10000000);
+    },
+  }), (error) => error.code === 'RANKING_STOPPED');
+  assert.deepEqual(fetched, ['600105']);
+});
+test('ranking requests use a slower default and honor upstream 429 cooldown', () => {
+  const saved=process.env.DARK_FUND_RANKING_REQUEST_GAP_MS;
+  try {
+    delete process.env.DARK_FUND_RANKING_REQUEST_GAP_MS;
+    assert.equal(batchRequestGapMs(),6000);
+    process.env.DARK_FUND_RANKING_REQUEST_GAP_MS='1000';
+    assert.equal(batchRequestGapMs(),5000);
+    assert.equal(noteBatchFailure({status:429,retryAfterMs:120000},1000),121000);
+    assert.equal(noteBatchFailure(new Error('normal failure'),2000),0);
+  } finally {
+    if(saved===undefined)delete process.env.DARK_FUND_RANKING_REQUEST_GAP_MS;
+    else process.env.DARK_FUND_RANKING_REQUEST_GAP_MS=saved;
+  }
 });

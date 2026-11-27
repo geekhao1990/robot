@@ -77,9 +77,13 @@ const SAMPLE_CLOSE_PAYLOAD = {
   ],
 };
 
+const { snapshotKind } = require('./dark-fund-orders');
 const { isTradingDay } = require('./trading-date');
 const { stockInitials } = require('./stock-lookup');
 const db = require('./db');
+const { decryptSecret } = require('./secret-store');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const MONEY_FIELDS = ['main', 'grey', 'listed', 'super_large', 'large', 'middle', 'small'];
 
@@ -114,8 +118,10 @@ function normalizeCloseDarkFund(payload, expectedCode = '') {
   const stockCode = stockCodeFrom(payload.stock || payload.stock_code);
   const name = String(payload.name || payload.stock_name || '').trim();
   const tradeDate = String(payload.trade_date || '').trim();
-  const versionLabel = String(payload.version_label || '收盘').trim() || '收盘';
-  const kind = String(payload.kind || '').trim().toLowerCase() || 'close';
+  const versionKey = String(payload.version_key || '').trim();
+  const label = String(payload.version_label || '').trim();
+  const kind = snapshotKind({ kind: payload.kind, versionLabel: label, versionKey });
+  const versionLabel = label || ({ close: '收盘', intraday: '盘中', unknown: '' })[kind];
   if (!/^\d{6}$/.test(stockCode)) throw new Error('股票代码缺失');
   if (expectedCode && stockCode !== expectedCode) throw new Error('普通查询数据股票代码不匹配');
   if (!name) throw new Error('股票名称缺失');
@@ -148,7 +154,7 @@ function normalizeCloseDarkFund(payload, expectedCode = '') {
     stockInitials: stockInitials(name),
     tradeDate,
     versionLabel,
-    versionKey: String(payload.version_key || '').trim(),
+    versionKey,
     kind,
     updatedAt: String(payload.updated_at || '').trim(),
     days,
@@ -172,7 +178,7 @@ function isReusableCloseResult(result, stockCode, now = Date.now()) {
   if (!result || result.type !== 'close_snapshot') return false;
   if (Number(result.validationVersion) < 2) return false;
   if (stockCodeFrom(result.stockCode) !== stockCodeFrom(stockCode)) return false;
-  if (String(result.kind || 'close').toLowerCase() !== 'close') return false;
+  if (snapshotKind(result) !== 'close') return false;
   const expiresAt = nextTradingOpenAt(result.tradeDate);
   return expiresAt > 0 && now < expiresAt;
 }
@@ -180,14 +186,119 @@ function isReusableCloseResult(result, stockCode, now = Date.now()) {
 const CLOSE_TASK_PENDING_STATES = new Set(['queued', 'checking_cache', 'fetching_data', 'preparing_result']);
 let closeSession = null;
 let closeLoginPromise = null;
+let closeSessionLoaded = false;
+let closeLoginBlockedUntil = 0;
+
+function closeSessionFile() {
+  return path.resolve(process.env.DARK_FUND_CLOSE_SESSION_FILE || path.join(__dirname, '../data/dark-fund-close/session.json'));
+}
+
+function loadCloseSession() {
+  if (closeSessionLoaded) return;
+  closeSessionLoaded = true;
+  try {
+    const saved = JSON.parse(fs.readFileSync(closeSessionFile(), 'utf8'));
+    if (saved && typeof saved.cookie === 'string' && saved.cookie && typeof saved.csrf === 'string') {
+      closeSession = {
+        base: String(saved.base || ''),
+        cookies: new Map(saved.cookie.split(/;\s*/).filter(Boolean).map((part) => {
+          const at = part.indexOf('=');
+          return at > 0 ? [part.slice(0, at), part.slice(at + 1)] : null;
+        }).filter(Boolean)),
+        csrf: saved.csrf,
+        createdAt: Number(saved.createdAt) || Date.now(),
+        configKey: String(saved.configKey || ''),
+      };
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.warn(`[普通查询][会话缓存] 读取失败：${error.message}`);
+  }
+}
+
+function saveCloseSession() {
+  if (!closeSession) return;
+  try {
+    const file = closeSessionFile();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const temporary = `${file}.tmp-${process.pid}`;
+    fs.writeFileSync(temporary, JSON.stringify({
+      base: closeSession.base,
+      cookie: cookieHeader(closeSession.cookies),
+      csrf: closeSession.csrf,
+      createdAt: closeSession.createdAt,
+      configKey: closeSession.configKey,
+    }), { mode: 0o600 });
+    fs.renameSync(temporary, file);
+    fs.chmodSync(file, 0o600);
+  } catch (error) {
+    console.warn(`[普通查询][会话缓存] 保存失败：${error.message}`);
+  }
+}
+
+function clearCloseSession() {
+  closeSession = null;
+  try { fs.rmSync(closeSessionFile(), { force: true }); } catch (_) {}
+}
+
+function closeSessionStatus() {
+  loadCloseSession();
+  const config = closeConfig();
+  return {
+    configured: Boolean(config.username && config.password),
+    enabled: fundflowSourceEnabled(),
+    loggedIn: fundflowSourceEnabled() && Boolean(closeSession && closeSession.configKey === config.key),
+    sessions: closeSession ? 1 : 0,
+  };
+}
+
+async function loginCloseSession() {
+  await getCloseSession(true);
+  return closeSessionStatus();
+}
+
+async function logoutCloseSession() {
+  if (closeLoginPromise) await closeLoginPromise.catch(() => {});
+  loadCloseSession();
+  const session = closeSession;
+  let remote = 0;
+  if (session) {
+    try {
+      const response = await requestWithTimeout(`${session.base.replace(/\/+$/, '')}/logout`, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: {
+          Accept: 'text/html,application/xhtml+xml',
+          'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+          'X-CSRF-Token': session.csrf,
+          Cookie: cookieHeader(session.cookies),
+        },
+        body: new URLSearchParams({ csrf_token: session.csrf }).toString(),
+      });
+      if (response.ok || [301, 302, 303, 307, 308].includes(response.status)) remote = 1;
+      await response.body?.cancel().catch?.(() => {});
+    } catch (_) {}
+  }
+  clearCloseSession();
+  closeLoginBlockedUntil = 0;
+  return { sessions: session ? 1 : 0, remote, loggedIn: false };
+}
 
 function closeConfig() {
   const settings = (db.get() && db.get().settings) || {};
   const base = String(settings.darkFundCloseApiUrl || process.env.DARK_FUND_CLOSE_API_URL || 'https://fundflow.shiluan.space')
     .trim().replace(/\/+$/, '');
   const username = String(settings.darkFundCloseUsername || process.env.DARK_FUND_CLOSE_USERNAME || '').trim();
-  const password = String(settings.darkFundClosePassword || process.env.DARK_FUND_CLOSE_PASSWORD || '');
+  const password = String(decryptSecret(settings.darkFundClosePassword, 'darkFundClosePassword')
+    || process.env.DARK_FUND_CLOSE_PASSWORD || '');
   return { base, username, password, key: `${base}\n${username}\n${password}` };
+}
+
+function fundflowSourceEnabled() {
+  return db.get().settings?.fundflowSourceSessionEnabled !== false;
+}
+
+function assertFundflowSourceEnabled() {
+  if (!fundflowSourceEnabled()) throw new Error('fundflow 源站已登出，请先在功能设置中登录');
 }
 
 function timeoutMs() {
@@ -224,6 +335,24 @@ function csrfFromHtml(html) {
   return matched ? matched[1] : '';
 }
 
+function rateLimitDelay(response, fallbackMs = 60000) {
+  const raw = response.headers.get('retry-after');
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds > 0) return Math.min(3600000, seconds * 1000);
+  const at = Date.parse(String(raw || ''));
+  if (Number.isFinite(at)) return Math.min(3600000, Math.max(1000, at - Date.now()));
+  return fallbackMs;
+}
+
+function rateLimitedError(response) {
+  const retryAfterMs = rateLimitDelay(response);
+  closeLoginBlockedUntil = Date.now() + retryAfterMs;
+  return Object.assign(new Error('普通查询数据源登录过于频繁，请稍后重试'), {
+    status: 429,
+    retryAfterMs,
+  });
+}
+
 async function loginCloseService(config = closeConfig()) {
   const { base, username, password } = config;
   if (!username || !password) {
@@ -231,6 +360,7 @@ async function loginCloseService(config = closeConfig()) {
   }
   const cookies = new Map();
   const loginPage = await requestWithTimeout(`${base}/`, { headers: { Accept: 'text/html' } });
+  if (loginPage.status === 429) throw rateLimitedError(loginPage);
   mergeCookies(cookies, loginPage.headers);
   const loginHtml = await loginPage.text();
   const loginCsrf = csrfFromHtml(loginHtml);
@@ -247,6 +377,7 @@ async function loginCloseService(config = closeConfig()) {
     },
     body: body.toString(),
   });
+  if (loginResponse.status === 429) throw rateLimitedError(loginResponse);
   mergeCookies(cookies, loginResponse.headers);
   if (![200, 302, 303].includes(loginResponse.status)) {
     throw Object.assign(new Error(`普通查询数据登录失败（${loginResponse.status}）`), { status: 502 });
@@ -258,18 +389,27 @@ async function loginCloseService(config = closeConfig()) {
   const appHtml = await appPage.text();
   const csrf = csrfFromHtml(appHtml);
   if (!appPage.ok || !csrf || /<title>\s*登录\s*-/i.test(appHtml)) {
-    throw Object.assign(new Error('普通查询数据账号或密码不正确'), { status: 502 });
+    throw Object.assign(new Error('普通查询源站登录未通过校验'), { status: 502 });
   }
+  closeLoginBlockedUntil = 0;
   return { base, cookies, csrf, createdAt: Date.now(), configKey: config.key };
 }
 
 async function getCloseSession(force = false) {
+  assertFundflowSourceEnabled();
+  loadCloseSession();
   const config = closeConfig();
-  if (!force && closeSession && closeSession.configKey === config.key && Date.now() - closeSession.createdAt < 20 * 60 * 1000) return closeSession;
-  if (closeSession && closeSession.configKey !== config.key) closeSession = null;
+  if (!force && closeSession && closeSession.configKey === config.key) return closeSession;
+  if (closeSession && closeSession.configKey !== config.key) clearCloseSession();
+  if (Date.now() < closeLoginBlockedUntil) {
+    throw Object.assign(new Error('普通查询数据源登录过于频繁，请稍后重试'), {
+      status: 429,
+      retryAfterMs: closeLoginBlockedUntil - Date.now(),
+    });
+  }
   if (!closeLoginPromise) {
     closeLoginPromise = loginCloseService(config)
-      .then((session) => { closeSession = session; return session; })
+      .then((session) => { closeSession = session; saveCloseSession(); return session; })
       .finally(() => { closeLoginPromise = null; });
   }
   return closeLoginPromise;
@@ -286,7 +426,7 @@ async function closeApiRequest(path, options = {}, retryLogin = true) {
   const response = await requestWithTimeout(`${session.base}${path}`, { ...options, headers });
   mergeCookies(session.cookies, response.headers);
   if (response.status === 401 && retryLogin) {
-    closeSession = null;
+    clearCloseSession();
     await getCloseSession(true);
     return closeApiRequest(path, options, false);
   }
@@ -294,7 +434,7 @@ async function closeApiRequest(path, options = {}, retryLogin = true) {
   try { payload = await response.json(); } catch (error) { payload = {}; }
   if (!response.ok) {
     const message = payload && payload.error ? payload.error : `普通查询数据接口返回${response.status}`;
-    throw Object.assign(new Error(message), { status: response.status === 429 ? 429 : 502 });
+    throw Object.assign(new Error(message), { status: response.status === 429 ? 429 : 502, upstreamStatus: response.status });
   }
   return payload;
 }
@@ -362,4 +502,7 @@ module.exports = {
   normalizeCloseDarkFund,
   relativeFundError,
   searchCloseStock,
+  closeSessionStatus,
+  loginCloseSession,
+  logoutCloseSession,
 };

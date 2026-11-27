@@ -27,7 +27,7 @@ test('Web ranking only exposes the one-day snapshot and cannot bypass paid queri
   const darkFunds = fs.readFileSync(path.join(webRoot, 'dark-funds.js'), 'utf8');
   const payment = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', 'payment.js'), 'utf8');
 
-  assert.match(html, /dark-funds\.js\?v=2026100702/);
+  assert.match(html, /dark-funds\.js\?v=2026112203/);
   assert.doesNotMatch(darkFunds, /查看完整7日数据/);
   assert.doesNotMatch(darkFunds, /data-wdf-ranking-result/);
   assert.doesNotMatch(darkFunds, /dark-ranking\//);
@@ -46,17 +46,11 @@ test('Web enterprise-WeChat entry offers a free dark-fund query without the lega
   assert.doesNotMatch(features, /wechat-payment-code/);
 });
 
-test('Mini-program exposes the enterprise-WeChat dark-fund entry to guests', () => {
-  const miniRoot = path.join(__dirname, '..', '..', 'miniprogram', 'pages', 'profile');
-  const wxml = fs.readFileSync(path.join(miniRoot, 'profile.wxml'), 'utf8');
-  const script = fs.readFileSync(path.join(miniRoot, 'profile.js'), 'utf8');
-  const combined = `${wxml}\n${script}`;
-
-  assert.match(combined, /加企微领暗盘/);
-  assert.match(combined, /领取暗盘查询/);
-  assert.doesNotMatch(combined, /serviceQrAccess/);
-  assert.doesNotMatch(combined, /加企微免费查暗盘/);
-  assert.doesNotMatch(combined, /咨询人工/);
-  assert.doesNotMatch(combined, /老客扫码复购/);
-  assert.doesNotMatch(combined, /openWechatPayment/);
+test('Mini-program exposes customer service to profile guests', () => {
+  const miniRoot = path.join(__dirname, '..', '..', 'miniprogram');
+  const entries = require(path.join(miniRoot, 'utils/function-entries'));
+  const profile = fs.readFileSync(path.join(miniRoot, 'pages/profile/profile.js'), 'utf8');
+  assert.equal(entries.profileEntries().find(item => item.id === 'service').title, '联系客服');
+  assert.match(profile, /if \(id === 'service'\) return this.openCustomerService\(\)/);
+  assert.doesNotMatch(profile, /serviceQrAccess|加企微领暗盘|openWechatPayment/);
 });

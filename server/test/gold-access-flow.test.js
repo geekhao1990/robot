@@ -13,18 +13,19 @@ test('mini-program gold entry, refresh and course resource rules match the rebui
   const darkView = read('miniprogram/pages/dark-funds/dark-funds.wxml');
   const api = read('miniprogram/utils/api.js');
 
-  assert.match(detail, /金手指会员（360天）/);
-  assert.match(detail, /¥99\.00/);
+  assert.doesNotMatch(detail, /createGoldPurchaseOrder|¥9\.90/);
   assert.doesNotMatch(detail, /_skipGoldRewardedAdOnce/);
-  assert.match(detail, /note\.type === 'course' && this\.data\.note\.free !== true/);
+  assert.match(detail, /this\.data\.note\.free !== true/);
   assert.match(detail, /return this\.handleGetResource\(false\)/);
-  assert.match(detail, /if \(this\.hasGoldAccess\(user\)\) return this\.showResource\(\)/);
+  assert.match(detail, /ensureAccess\('course'\)/);
+  assert.match(detail, /this\.showRewardedAd\(claim\)/);
 
-  assert.match(goldPage, /this\.showGoldRewardedAd\(\)\.then/);
-  assert.match(goldPage, /refreshGoldFinger\(\)[\s\S]*this\.showGoldInterstitialForRefresh\(\)/);
-  assert.doesNotMatch(goldPage, /refreshGoldFinger\(\)[\s\S]*serviceActive[\s\S]*showGoldRewardedAd/);
+  assert.match(goldPage, /await this\.showGoldRewardedAd\(\)/);
+  const refresh = goldPage.slice(goldPage.indexOf('  refreshGoldFinger() {'), goldPage.indexOf('  decorateRecord(record)'));
+  assert.match(refresh, /this\.showGoldInterstitialForRefresh\(\)/);
+  assert.doesNotMatch(refresh, /showGoldRewardedAd/);
 
-  assert.match(darkView, /会员查询/);
+  assert.match(darkView, /今日免费查询/);
   assert.match(darkPage, /prepareGoldQuery/);
   assert.match(darkPage, /goldDarkFundAvailable/);
   assert.match(api, /queryMode === 'gold'/);

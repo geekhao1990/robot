@@ -7,7 +7,8 @@ function safeMessage(message) {
     .replace(/(?:token|cookie|authorization|password)\s*[:=]\s*\S+/gi, '[授权信息已隐藏]').slice(0, 240);
 }
 async function call(args, { signal, onEvent = () => {}, timeout = 120000 } = {}) {
-  const cli = cliPath();
+  const pythonProvider = process.env.QUARK_PROVIDER === 'quarkpan';
+  const cli = pythonProvider ? require('node:path').join(__dirname, '../scripts/quarkpan-replay.py') : cliPath();
   if (!cli || !fs.existsSync(cli)) throw new ReplayError('尚未配置夸克工具，请设置 QUARK_CLI_PATH 并完成授权', true);
   let result, eventFailure;
   const consume = line => {
@@ -16,12 +17,12 @@ async function call(args, { signal, onEvent = () => {}, timeout = 120000 } = {})
     try { onEvent(event); } catch (error) { eventFailure = error; }
   };
   let processError;
-  try { await run(process.execPath, [cli, ...args], { signal, timeout, line: consume }); }
+  try { await run(pythonProvider ? (process.env.QUARKPAN_PYTHON || '/opt/live-replay-quarkpan-test/venv/bin/python') : process.execPath, [cli, ...args], { signal, timeout, line: consume }); }
   catch (error) { processError = error; }
   if (eventFailure) throw eventFailure;
   if (result && result.code !== 0) {
     const message = safeMessage(result.msg);
-    throw new ReplayError(message, /授权|认证|登录|token|空间|容量|超限|权限/i.test(message));
+    throw new ReplayError(message, result.blocked === true || /授权|认证|登录|token|空间|容量|超限|权限/i.test(message));
   }
   if (processError) throw processError;
   if (!result || result.code !== 0) throw new ReplayError('夸克工具没有返回明确成功结果，请检查工具版本', true);
@@ -32,6 +33,16 @@ async function health(signal) {
   return true;
 }
 async function upload(file, job, signal, event, beforeStart = async () => {}) {
+  if (process.env.QUARK_PROVIDER === 'quarkpan') {
+    const recovering = !!job.uploadStartedAt;
+    await beforeStart();
+    const args = ['upload', file];
+    if (recovering) args.push('--recover');
+    const result = await call(args, { signal, timeout: 4 * 3600000, onEvent: event });
+    const fileId = result.data?.fids?.[0];
+    if (!fileId || !/^[\w-]{1,200}$/.test(fileId)) throw new ReplayError('上传未返回有效文件标识，请人工核对', true);
+    return { fileId, notice: '已核对网盘文件标识、文件名与大小' };
+  }
   // After a crash, reconcile the unique file name before resubmitting anything.
   if (job.uploadStartedAt && !job.fileId) {
     const records = [];
@@ -58,4 +69,8 @@ async function share(fileId, title, signal) {
   const result = await call(['share', fileId, '--title', title, '--url-type', '1', '--expired-type', '1'], { signal });
   return shareUrl(result.data?.share_url);
 }
-module.exports = { call, health, upload, share, shareUrl, safeMessage };
+async function resetUpload(file, signal) {
+  if (process.env.QUARK_PROVIDER !== 'quarkpan') throw new ReplayError('当前上传工具不支持安全重置', true);
+  return (await call(['reset-upload', file], { signal })).data;
+}
+module.exports = { call, health, upload, share, shareUrl, safeMessage, resetUpload };

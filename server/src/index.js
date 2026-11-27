@@ -10,6 +10,7 @@ const audit = require('./audit');
 const goldFingerSync = require('./gold-finger-sync');
 const liveTableSync = require('./live-table-sync');
 const liveReplay = require('./live-replay');
+const liveStartNotice = require('./live-start-notice');
 const darkFundRankingSync = require('./dark-fund-ranking-sync');
 const middayRanking = require('./dark-fund-midday-ranking');
 const webWechatLogin = require('./web-wechat-login');
@@ -24,8 +25,11 @@ require('./routes/message')(router, HttpError);
 require('./routes/payment')(router, HttpError);
 require('./routes/dark-fund-payment')(router, HttpError);
 require('./routes/stocks')(router, HttpError);
+require('./routes/tonghua-hot')(router, HttpError);
+require('./routes/market')(router, HttpError);
 require('./routes/saas-auth')(router, HttpError);
 require('./routes/admin')(router, HttpError);
+require('./routes/tutorials')(router, HttpError);
 require('./routes/gift-cards')(router, HttpError);
 
 const STATIC_DIR = path.join(__dirname, '../public');
@@ -90,6 +94,8 @@ const server = http.createServer((req, res) => {
   if (pathname.startsWith('/uploads/')) return serveFile(res, 'uploads', pathname.replace(/^\/uploads/, ''));
   // 管理后台与小程序公用图片
   if (pathname.startsWith('/assets/')) return serveFile(res, 'assets', pathname.replace(/^\/assets/, ''));
+  // 直播课本地头图
+  if (pathname.startsWith('/images/')) return serveFile(res, 'images', pathname.replace(/^\/images/, ''));
   // 图片上传（multipart，需单独读取原始字节）
   if (pathname === '/api/upload' && req.method === 'POST') return handleUpload(req, res, sendJson);
 
@@ -161,8 +167,12 @@ db.load()
     server.listen(PORT, HOST, () => {
       console.log(`API & 管理后台运行中： http://${HOST}:${PORT}/admin`);
       goldFingerSync.start();
+      require('./gold-market').start();
+      require('./market-sync').start();
       liveTableSync.start();
+      require('./course-policy').start();
       liveReplay.start();
+      liveStartNotice.start();
       darkFundRankingSync.start();
       middayRanking.start();
     });
@@ -174,8 +184,12 @@ db.load()
 
 async function shutdown() {
   goldFingerSync.stop();
+  await require('./gold-market').stop();
+  await require('./market-sync').stop();
   liveTableSync.stop();
+  require('./course-policy').stop();
   await liveReplay.stop();
+  await liveStartNotice.stop();
   darkFundRankingSync.stop();
   middayRanking.stop();
   server.close(async () => {

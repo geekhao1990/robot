@@ -1,8 +1,12 @@
 const db = require('./db');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { chartRecords } = require('./gold-finger-source');
 const { chinaToday, isTradingDay } = require('./trading-date');
 const { goldAccess } = require('./util');
 const { pushNotification } = require('./notifications');
+const { decryptSecret } = require('./secret-store');
 
 const DEFAULT_SCHEDULE_MINUTES = [
   10 * 60,
@@ -12,21 +16,48 @@ const DEFAULT_SCHEDULE_MINUTES = [
   13 * 60 + 30,
   14 * 60,
   14 * 60 + 30,
-  15 * 60 + 10,
+  15 * 60,
 ];
 const DEFAULT_REFRESH_GRACE_MINUTES = 2;
 const CHECK_INTERVAL_MS = 30 * 1000;
 const RETRY_INTERVAL_MS = 5 * 60 * 1000;
 let timer = null;
+let shareTimer = null;
 let running = false;
+const authSessions = new Map();
+const authLoginPromises = new Map();
+let authSessionsLoaded = false;
 
+function savedSettings() {
+  try { return (db.get() && db.get().settings) || {}; } catch (_) { return {}; }
+}
 function config() {
+  const saved = savedSettings();
   return {
     enabled: String(process.env.GOLD_FINGER_SYNC_ENABLED || '').toLowerCase() === 'true',
     baseUrl: String(process.env.GOLD_FINGER_SOURCE_URL || '').replace(/\/+$/, ''),
-    username: String(process.env.GOLD_FINGER_SOURCE_USERNAME || ''),
-    password: String(process.env.GOLD_FINGER_SOURCE_PASSWORD || ''),
+    username: String(saved.goldFingerSourceUsername || process.env.GOLD_FINGER_SOURCE_USERNAME || ''),
+    password: String(decryptSecret(saved.goldFingerSourcePassword, 'goldFingerSourcePassword')
+      || process.env.GOLD_FINGER_SOURCE_PASSWORD || ''),
   };
+}
+function liveTableConfig() {
+  const saved = savedSettings();
+  const gold = config();
+  return {
+    baseUrl: process.env.LIVETABLE_SOURCE_URL || gold.baseUrl,
+    username: String(saved.liveCourseSourceUsername || process.env.LIVETABLE_SOURCE_USERNAME || gold.username || ''),
+    password: String(decryptSecret(saved.liveCourseSourcePassword, 'liveCourseSourcePassword')
+      || process.env.LIVETABLE_SOURCE_PASSWORD || gold.password || ''),
+  };
+}
+
+function sourceSessionEnabled() {
+  return savedSettings().goldLiveSourceSessionEnabled !== false;
+}
+
+function assertSourceSessionEnabled() {
+  if (!sourceSessionEnabled()) throw new Error('金手指和直播课源站已登出，请先在功能设置中登录');
 }
 
 function parseSchedule(value) {
@@ -203,22 +234,264 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
   }
 }
 
-async function fetchAuthenticatedResponse(endpoint, settings = config()) {
-  if (!settings.baseUrl || !settings.username || !settings.password) throw new Error('金手指自动同步配置不完整');
-  const source = new URL(settings.baseUrl);
-  if (!['http:', 'https:'].includes(source.protocol) || source.username || source.password) throw new Error('金手指源接口地址无效');
-  const dataUrl = new URL(endpoint, source.origin).href;
-  const login = await fetchWithTimeout(new URL('/login', source.origin).href, {
+function readSetCookie(headers) {
+  if (headers && typeof headers.getSetCookie === 'function') return headers.getSetCookie();
+  const combined = headers && typeof headers.get === 'function' ? headers.get('set-cookie') : '';
+  return combined ? combined.split(/,(?=\s*[^;,\s]+=)/) : [];
+}
+
+function mergeCookies(current, headers) {
+  const jar = new Map();
+  String(current || '').split(';').forEach((part) => {
+    const pair = part.trim();
+    const splitAt = pair.indexOf('=');
+    if (splitAt > 0) jar.set(pair.slice(0, splitAt), pair.slice(splitAt + 1));
+  });
+  readSetCookie(headers).forEach((line) => {
+    const pair = String(line || '').split(';', 1)[0];
+    const splitAt = pair.indexOf('=');
+    if (splitAt > 0) jar.set(pair.slice(0, splitAt).trim(), pair.slice(splitAt + 1).trim());
+  });
+  return Array.from(jar.entries()).map(([key, value]) => `${key}=${value}`).join('; ');
+}
+
+function decodeHtml(value) {
+  return String(value || '')
+    .replace(/&#34;|&quot;/g, '"')
+    .replace(/&#39;|&#x27;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/&nbsp;/g, ' ');
+}
+
+function sourceLoginError(html) {
+  const errorBlock = String(html || '').match(/<(?:div|p|span)[^>]*class=["'][^"']*\berr\b[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|p|span)>/i);
+  if (!errorBlock) return '';
+  return decodeHtml(errorBlock[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+}
+
+function authSessionKey(origin, settings) {
+  return crypto.createHash('sha256')
+    .update([origin, settings.username, settings.password].join('\n'))
+    .digest('hex');
+}
+
+function authSessionFile() {
+  return path.resolve(process.env.GOLD_FINGER_SESSION_FILE || path.join(__dirname, '../data/gold-finger-auth/session.json'));
+}
+
+function loadAuthSessions() {
+  if (authSessionsLoaded) return;
+  authSessionsLoaded = true;
+  try {
+    const saved = JSON.parse(fs.readFileSync(authSessionFile(), 'utf8'));
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return;
+    Object.entries(saved).forEach(([key, value]) => {
+      if (key && value && typeof value.cookie === 'string' && value.cookie) {
+        authSessions.set(key, {
+          cookie: value.cookie,
+          key,
+          origin: String(value.origin || ''),
+          createdAt: Number(value.createdAt) || Date.now(),
+        });
+      }
+    });
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.warn(`[源站会话] 读取缓存失败：${error.message}`);
+  }
+}
+
+function saveAuthSessions() {
+  const file = authSessionFile();
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const temporary = `${file}.tmp-${process.pid}`;
+    const saved = Object.fromEntries(authSessions.entries());
+    fs.writeFileSync(temporary, JSON.stringify(saved), { mode: 0o600 });
+    fs.renameSync(temporary, file);
+    fs.chmodSync(file, 0o600);
+  } catch (error) {
+    console.warn(`[源站会话] 保存缓存失败：${error.message}`);
+  }
+}
+
+async function logoutRejectedSession(session) {
+  try {
+    const logoutUrl = new URL('/logout', session.origin).href;
+    let response = await fetchWithTimeout(logoutUrl, {
+      redirect: 'manual',
+      headers: { Cookie: session.cookie, Accept: 'text/html' },
+    }, 10000);
+    let loggedOut = response.ok || [301, 302, 303, 307, 308].includes(response.status);
+    await response.body?.cancel();
+    if (!loggedOut) {
+      response = await fetchWithTimeout(logoutUrl, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { Cookie: session.cookie, Accept: 'text/html' },
+      }, 10000);
+      loggedOut = response.ok || [301, 302, 303, 307, 308].includes(response.status);
+      await response.body?.cancel();
+    }
+    return loggedOut;
+  } catch (error) {
+    console.warn(`[源站会话] 旧会话退出失败：${error.message}`);
+    return false;
+  }
+}
+
+async function loginSource(origin, settings, key, rejectedSession) {
+  const submit = () => fetchWithTimeout(new URL('/login', origin).href, {
     method: 'POST',
     redirect: 'manual',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: {
+      Accept: 'text/html,application/xhtml+xml',
+      'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+    },
     body: new URLSearchParams({ username: settings.username, password: settings.password }).toString(),
   });
-  if (![302, 303].includes(login.status)) throw new Error(`金手指源站登录失败（HTTP ${login.status}）`);
-  const cookies = login.headers.getSetCookie ? login.headers.getSetCookie() : [login.headers.get('set-cookie') || ''];
-  const cookie = cookies.map((value) => value.split(';')[0]).filter(Boolean).join('; ');
-  if (!cookie) throw new Error('金手指源站未返回登录会话');
-  const response = await fetchWithTimeout(dataUrl, { redirect: 'manual', headers: { Cookie: cookie, Accept: 'application/json' } });
+  let login = await submit();
+  let html = await login.text();
+  let detail = sourceLoginError(html);
+  if (rejectedSession && /已在其他设备登录/.test(detail) && await logoutRejectedSession(rejectedSession)) {
+    authSessions.delete(key);
+    saveAuthSessions();
+    login = await submit();
+    html = await login.text();
+    detail = sourceLoginError(html);
+  }
+  const cookie = mergeCookies('', login.headers);
+  if (detail) throw new Error(`金手指源站登录失败：${detail}`);
+  if (![200, 302, 303].includes(login.status) || !cookie) throw new Error(`金手指源站登录失败（HTTP ${login.status}）`);
+  const session = { cookie, key, origin, createdAt: Date.now() };
+  authSessions.set(key, session);
+  saveAuthSessions();
+  return session;
+}
+
+async function getAuthSession(origin, settings, rejectedCookie) {
+  loadAuthSessions();
+  const key = authSessionKey(origin, settings);
+  const existing = authSessions.get(key);
+  if (authLoginPromises.has(key)) return authLoginPromises.get(key);
+  if (existing && existing.cookie !== rejectedCookie) return existing;
+  const login = loginSource(origin, settings, key, existing)
+    .finally(() => authLoginPromises.delete(key));
+  authLoginPromises.set(key, login);
+  return login;
+}
+
+function sourceOrigin(settings) {
+  const source = new URL(settings.baseUrl);
+  if (!['http:', 'https:'].includes(source.protocol) || source.username || source.password) throw new Error('金手指源接口地址无效');
+  return source.origin;
+}
+
+async function getSourceCookie(settings = config(), rejectedCookie) {
+  assertSourceSessionEnabled();
+  if (!settings.baseUrl || !settings.username || !settings.password) throw new Error('金手指自动同步配置不完整');
+  return (await getAuthSession(sourceOrigin(settings), settings, rejectedCookie)).cookie;
+}
+
+function clearSourceSession(settings = config()) {
+  if (!settings.baseUrl || !settings.username || !settings.password) return;
+  loadAuthSessions();
+  authSessions.delete(authSessionKey(sourceOrigin(settings), settings));
+  saveAuthSessions();
+}
+
+function sourceSessionKeys(settingsList) {
+  const keys = new Set();
+  for (const settings of settingsList) {
+    if (!settings?.baseUrl || !settings?.username || !settings?.password) continue;
+    try {
+      keys.add(authSessionKey(sourceOrigin(settings), settings));
+    } catch (_) {}
+  }
+  return keys;
+}
+
+function sourceSessionStatus(settingsList = [config(), liveTableConfig()]) {
+  loadAuthSessions();
+  const keys = sourceSessionKeys(settingsList);
+  const sessions = [...keys].map(key => authSessions.get(key)).filter(Boolean);
+  return {
+    configured: keys.size > 0,
+    enabled: sourceSessionEnabled(),
+    loggedIn: sourceSessionEnabled() && sessions.length > 0,
+    sessions: sessions.length,
+  };
+}
+
+async function loginSourceSessions() {
+  const sources = [
+    { settings: config(), kind: 'gold' },
+    { settings: liveTableConfig(), kind: 'live' },
+  ];
+  let configured = 0;
+  for (const { settings, kind } of sources) {
+    if (!settings.baseUrl || !settings.username || !settings.password) continue;
+    configured += 1;
+    await validateSourceCredentials(settings, kind);
+  }
+  if (!configured) throw new Error('源站账号或密码尚未填写完整');
+  return sourceSessionStatus();
+}
+
+async function logoutSourceSessions(settingsList = [config(), liveTableConfig()]) {
+  loadAuthSessions();
+  const keys = sourceSessionKeys(settingsList);
+  if (!keys.size) return { sessions: 0, remote: 0 };
+
+  const pending = [...keys].map(key => authLoginPromises.get(key)).filter(Boolean);
+  await Promise.allSettled(pending);
+  const sessions = [...keys].map(key => authSessions.get(key)).filter(Boolean);
+  let remote = 0;
+  for (const session of sessions) {
+    if (await logoutRejectedSession(session)) remote += 1;
+    authSessions.delete(session.key);
+  }
+  saveAuthSessions();
+  return { sessions: sessions.length, remote };
+}
+
+function isSourceSessionConflict(message) {
+  return /已在其他设备登录|数据源会话正在自动恢复/.test(String(message || ''));
+}
+
+function friendlySourceError(message) {
+  const text = String(message || '');
+  if (isSourceSessionConflict(text) || /源站登录失败|登录已失效/.test(text)) return '数据源会话正在自动恢复，请稍后重试';
+  return text;
+}
+
+function isSourceLoginRequired(response, requestUrl, origin) {
+  if (new URL(requestUrl).origin !== origin) return false;
+  if (response.status === 401) return true;
+  if (![301, 302, 303, 307, 308].includes(response.status)) return false;
+  const location = response.headers.get('location');
+  if (!location) return false;
+  const redirect = new URL(location, requestUrl);
+  return redirect.origin === origin && redirect.pathname === '/login';
+}
+
+async function fetchAuthenticatedResponse(endpoint, settings = config()) {
+  assertSourceSessionEnabled();
+  if (!settings.baseUrl || !settings.username || !settings.password) throw new Error('金手指自动同步配置不完整');
+  const origin = sourceOrigin(settings);
+  const dataUrl = new URL(endpoint, origin);
+  const sameOrigin = dataUrl.origin === origin;
+  const request = (cookie) => fetchWithTimeout(dataUrl.href, {
+    redirect: 'manual',
+    headers: { Accept: 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+  });
+  const cookie = sameOrigin ? await getSourceCookie(settings) : undefined;
+  let response = await request(cookie);
+  if (isSourceLoginRequired(response, dataUrl, origin)) {
+    await response.body?.cancel();
+    response = await request(await getSourceCookie(settings, cookie));
+  }
   if (!response.ok) throw new Error(`金手指源接口请求失败（HTTP ${response.status}）`);
   return response;
 }
@@ -227,6 +500,14 @@ async function fetchAuthenticatedJson(endpoint, settings = config()) {
   let payload;
   try { payload = await response.json(); } catch (_) { throw new Error('金手指源接口未返回JSON，请检查登录会话'); }
   return payload;
+}
+
+async function validateSourceCredentials(settings, kind = 'gold') {
+  if (!settings || !settings.baseUrl || !settings.username || !settings.password) {
+    throw new Error('账号或密码尚未填写完整');
+  }
+  await fetchAuthenticatedJson(kind === 'live' ? '/livetable/data' : '/api/gold/data', settings);
+  return true;
 }
 
 async function fetchSourceData(settings = config()) {
@@ -245,7 +526,70 @@ function syncState(data, today) {
   return data.goldFingerSyncState;
 }
 
-async function executeSync({ slot = 'manual', requireToday = true, now = Date.now() } = {}) {
+async function deliverFinalShare({ slot, now = Date.now(), store = db, shareService, date = '' } = {}) {
+  if (slot !== '15:00') return null;
+  const service = shareService || require('./gold-share');
+  const data = store.get();
+  if (data.settings && data.settings.reviewModeEnabled === true) return null;
+  const reportDate = date || data.goldFingerSyncState?.date || chinaToday(now);
+  const state = syncState(data, reportDate);
+  try {
+    const delivery = await service.send({
+      manual: false,
+      autoKey: `${reportDate}:15:00`,
+    });
+    state.share = {
+      state: delivery.state || 'pending',
+      error: delivery.error || '',
+      updatedAt: Number(delivery.updatedAt) || now,
+      posterUrl: delivery.posterUrl || '',
+      channels: delivery.channels || {},
+      automatic: true,
+    };
+    await store.save();
+    console.log(`[金手指分享] 15:00 数据同步后发送：${delivery.state || 'pending'}`);
+    return delivery;
+  } catch (error) {
+    state.share = {
+      state: 'failed',
+      error: String(error && error.message || '金手指分享图发送失败'),
+      updatedAt: now,
+      posterUrl: '',
+      channels: {},
+      automatic: true,
+    };
+    try {
+      await store.save();
+    } catch (saveError) {
+      console.error(`[金手指分享] 失败状态保存异常：${saveError.message}`);
+    }
+    console.error(`[金手指分享] 15:00 自动发送失败：${error.message}`);
+    return null;
+  }
+}
+
+async function tickFinalShare(now = Date.now(), { store = db, shareService } = {}) {
+  const today = chinaToday(now);
+  if (!isTradingDay(today) || chinaMinutes(now) < 15 * 60) return null;
+  const data = store.get();
+  if (data.settings?.reviewModeEnabled === true) return null;
+  const service = shareService || require('./gold-share');
+  const robots = service.robotConfiguration(data);
+  if (!robots.dingTalk && !robots.feishu) return null;
+  const latest = service.latestRecord(data);
+  if (!latest || latest.date !== today) return null;
+  const closeAt = Date.parse(`${today}T15:00:00+08:00`);
+  const state = data.goldFingerSyncState || {};
+  const finalSyncCompleted = state.completedSlots?.includes('15:00')
+    || (state.lastSlot === '15:00' && state.status === 'success');
+  if (!finalSyncCompleted && Number(latest.updatedAt || 0) < closeAt) return null;
+  const delivery = data.goldShareBotDeliveries?.[today];
+  if (delivery?.state === 'sent' || delivery?.state === 'sending') return null;
+  if (delivery?.state === 'failed' && now - Number(delivery.updatedAt || 0) < RETRY_INTERVAL_MS) return null;
+  return deliverFinalShare({ slot: '15:00', now, date: today, store, shareService: service });
+}
+
+async function executeSync({ slot = 'manual', requireToday = true, now = Date.now(), shareService } = {}) {
   const data = db.get();
   const today = chinaToday(now);
   const state = syncState(data, today);
@@ -280,21 +624,25 @@ async function executeSync({ slot = 'manual', requireToday = true, now = Date.no
     state.result = result;
     state.error = '';
     await db.save();
+    await deliverFinalShare({ slot, now: Date.now(), shareService });
     console.log(`[金手指同步] ${slot} 成功：${result.latestDate}，新增${result.created}，更新${result.updated}`);
     return result;
   } catch (error) {
-    state.status = 'failed';
+    const deferred = isSourceSessionConflict(error.message);
+    const message = friendlySourceError(error.message);
+    state.status = deferred ? 'deferred' : 'failed';
     state.lastFailureAt = Date.now();
-    state.error = error.message;
+    state.error = deferred ? '' : message;
     await db.save();
     console.error(`[金手指同步] ${slot} 失败：${error.message}`);
-    throw error;
+    if (deferred) return { deferred: true, created: 0, updated: 0, skipped: 0, total: data.goldFingerRecords?.length || 0 };
+    throw Object.assign(new Error(message), { cause: error });
   }
 }
 
 async function tick(now = Date.now()) {
   const settings = config();
-  if (!settings.enabled || running) return;
+  if (!settings.enabled || !sourceSessionEnabled() || running) return;
   const today = chinaToday(now);
   if (!isTradingDay(today)) return;
   const due = dueSlot(now, scheduleMinutes());
@@ -303,10 +651,11 @@ async function tick(now = Date.now()) {
   const state = syncState(data, today);
   const slot = slotLabel(due);
   if (state.completedSlots.includes(slot)) return;
-  if (state.lastSlot === slot && state.status === 'failed' && now - Number(state.lastFailureAt || 0) < RETRY_INTERVAL_MS) return;
+  if (state.lastSlot === slot && ['failed', 'deferred'].includes(state.status) && now - Number(state.lastFailureAt || 0) < RETRY_INTERVAL_MS) return;
   running = true;
   try {
-    await executeSync({ slot, requireToday: true, now });
+    const result = await executeSync({ slot, requireToday: true, now });
+    if (result?.deferred) return;
     state.completedSlots.push(slot);
     await db.save();
   } catch (_) {
@@ -317,6 +666,7 @@ async function tick(now = Date.now()) {
 }
 
 async function manualSync() {
+  assertSourceSessionEnabled();
   if (running) {
     const error = new Error('金手指同步正在执行，请稍后再试');
     error.status = 409;
@@ -334,7 +684,8 @@ function getStatus() {
   const settings = config();
   const data = db.get();
   return {
-    enabled: settings.enabled,
+    enabled: settings.enabled && sourceSessionEnabled(),
+    sessionEnabled: sourceSessionEnabled(),
     configured: Boolean(settings.baseUrl && settings.username && settings.password),
     running,
     schedule: scheduleMinutes().map(slotLabel),
@@ -344,6 +695,10 @@ function getStatus() {
 }
 
 function start() {
+  const checkShare = () => tickFinalShare().catch(error => console.error('[金手指分享] 自动检查失败：' + (error.message || error)));
+  setTimeout(checkShare, 1500);
+  shareTimer = setInterval(checkShare, 60 * 1000);
+  shareTimer.unref?.();
   if (!config().enabled) {
     console.log('[金手指同步] 未启用');
     return () => {};
@@ -358,9 +713,21 @@ function start() {
 function stop() {
   if (timer) clearInterval(timer);
   timer = null;
+  if (shareTimer) clearInterval(shareTimer);
+  shareTimer = null;
 }
 
 module.exports = {
+  getSourceCookie,
+  liveTableConfig,
+  validateSourceCredentials,
+  clearSourceSession,
+  sourceSessionStatus,
+  loginSourceSessions,
+  logoutSourceSessions,
+  isSourceSessionConflict,
+  friendlySourceError,
+  isSourceLoginRequired,
   fetchAuthenticatedResponse,
   fetchAuthenticatedJson,
   SCHEDULE_MINUTES: DEFAULT_SCHEDULE_MINUTES,
@@ -373,6 +740,8 @@ module.exports = {
   applySourceRecords,
   fetchSourceData,
   executeSync,
+  deliverFinalShare,
+  tickFinalShare,
   manualSync,
   getStatus,
   tick,

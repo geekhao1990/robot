@@ -4,6 +4,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+function resultMarkup() {
+  const page = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.wxml'), 'utf8');
+  const chart = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/period-flow.wxml'), 'utf8');
+  return page.replace('<include src="./period-flow.wxml" />', chart);
+}
+
+function resultStyles() {
+  const page = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.wxss'), 'utf8');
+  const chart = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/period-flow.wxss'), 'utf8');
+  return page.replace('@import "./period-flow.wxss";', chart);
+}
+
 function loadPage() {
   const filename = require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result');
   let page;
@@ -55,8 +67,8 @@ test('亿元自动换算仍一致，数值本身不重复添加单位', () => {
   const { page } = loadPage();
   page.applyResult(result({ main: 330000000, listed: 210000000, grey: 120000000 }));
   assert.equal(page.data.unitLabel, '亿元');
-  assert.deepEqual(Array.from(page.data.summary, item => item.text), ['3.30', '-3.30']);
-  assert.deepEqual(Array.from(page.data.dayBars, item => item.text), ['2.10', '1.20', '-3.30']);
+  assert.deepEqual(Array.from(page.data.summary, item => item.text), ['3.3', '-3.3']);
+  assert.deepEqual(Array.from(page.data.dayBars, item => item.text), ['2.1', '1.2', '-3.3']);
 });
 
 test('独立取舍不补差：-0.72、1.79、1.06保持各自原始值；散户取main相反数', () => {
@@ -80,7 +92,7 @@ test('正负半值对称四舍五入，不显示负零', () => {
   assert.deepEqual(Array.from(page.data.summary, item => item.text), ['-1.07', '1.07']);
   assert.equal(page.data.dayBars[1].text, '-1.79');
   page.applyResult(result({ main: -1, listed: -1, grey: 0 }));
-  assert.deepEqual(Array.from(page.data.summary, item => item.text), ['0.0', '0.0']);
+  assert.deepEqual(Array.from(page.data.summary, item => item.text), ['0', '0']);
 });
 
 test('网页版同样取消补差，和小程序取舍一致', () => {
@@ -117,14 +129,22 @@ test('3日和5日累计接口原值使用一日样式，原趋势分别在独立
   const drawn = [];
   page.drawTrend = (series, id) => drawn.push({ series, id });
   page.drawTrends();
-  assert.deepEqual(drawn.map(item => item.id), ['trendCanvas3', 'trendCanvas5']);
+  assert.equal(page.data.trendView, 3);
+  assert.deepEqual(drawn.map(item => item.id), ['trendCanvas3']);
   assert.equal(drawn[0].series, page.trends.trend3);
-  for (const [view, expected, main] of [['trend3', '18.0', '36.0'], ['trend5', '25.0', '50.0']]) {
+  page.switchTrendView({ currentTarget: { dataset: { size: '5' } } });
+  assert.equal(page.data.fundView, 'main');
+  assert.equal(JSON.stringify(page.data.dayBars), bars);
+  assert.deepEqual(drawn.map(item => item.id), ['trendCanvas3', 'trendCanvas5']);
+  for (const [view, expected, main] of [['trend3', '18', '36'], ['trend5', '25', '50']]) {
     page.switchFundView({ currentTarget: { dataset: { view } } });
     assert.equal(page.data.dayBars[1].text, expected);
     assert.equal(page.data.summary[0].text, main);
+    const prefix = view === 'trend3' ? '3日' : '5日';
+    assert.deepEqual(Array.from(page.data.summary, item => item.label), [prefix + '主力净流入', prefix + '散户流入']);
     assert.equal(page.data.summary[1].value, -page.data.summary[0].value);
     assert.equal(page.data.flowHasData, true);
+    assert.equal(page.data.trendView, 5);
     assert.deepEqual(Array.from(page.data.dayBars, item => item.center), [12.5, 37.5, 75]);
   }
   page.switchFundView({ currentTarget: { dataset: { view: 'main' } } });
@@ -141,14 +161,16 @@ test('历史日弹窗不套用新的一日分区比例', () => {
   assert.equal(bars[0].text, '-7407.6');
 });
 
-test('周期共用分区样式，两个趋势区在选项卡外且位于30日趋势前', () => {
+test('周期共用分区样式，趋势使用独立选项卡且位于30日趋势前', () => {
   const { page, context } = loadPage();
   page.showDayFlowInfo();
   assert.match(context.modal.content, /左侧两柱共用刻度/);
   assert.equal(context.modal.showCancel, false);
-  const markup = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.wxml'), 'utf8');
+  const markup = resultMarkup();
   assert.match(markup, /wx:if="\{\{flowHasData\}\}" class="one-day-flow"/);
-  assert.match(markup, /wx:for="\{\{trendPanels\}\}" wx:key="size" class="card period-trend-card"/);
+  assert.match(markup, /class="card period-trend-card"/);
+  assert.match(markup, /3日5日暗盘趋势/);
+  assert.match(markup, /wx:if="\{\{trendView === item.size\}\}"/);
   assert.ok(markup.indexOf('period-trend-card') < markup.indexOf('card history-card'));
   assert.match(markup, /id="\{\{item.id\}\}" class="trend-canvas"/);
   assert.match(markup, /one-day-zero main/);
@@ -156,7 +178,7 @@ test('周期共用分区样式，两个趋势区在选项卡外且位于30日趋
 });
 
 test('一日菜单和港资链接仅展示，资金固定选中；汇总加粗、柱边数字常规', () => {
-  const markup = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.wxml'), 'utf8');
+  const markup = resultMarkup();
   const menu = markup.slice(markup.indexOf('<view class="one-day-menu"'), markup.indexOf('<view class="one-day-title"'));
   for (const label of ['看点', '资讯', '盘口', '资金', '社区', '简况(F10)']) assert.ok(menu.includes(label));
   assert.equal((menu.match(/one-day-menu-item selected/g) || []).length, 1);
@@ -166,15 +188,15 @@ test('一日菜单和港资链接仅展示，资金固定选中；汇总加粗�
   assert.match(link, /查看港资动向/);
   assert.match(link, /aria-disabled="true"/);
   assert.doesNotMatch(link, /bind|catch|navigator|url=/);
-  const styles = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.wxss'), 'utf8');
-  for (const [selector, size] of [['one-day-total', 28], ['one-day-value', 22]]) {
+  const styles = resultStyles();
+  for (const [selector, size] of [['one-day-total', 28], ['one-day-value', 24]]) {
     const rule = styles.match(new RegExp(`\\.${selector} \\{([^}]+)\\}`))[1];
     assert.match(rule, new RegExp(`font-size: ${size}rpx`));
-    assert.match(rule, new RegExp(`font-weight: ${selector === 'one-day-total' ? 500 : 400}`));
+    assert.match(rule, /font-weight: 500/);
     assert.match(rule, /font-synthesis: none/);
     if (selector === 'one-day-total') assert.match(rule, /-webkit-text-stroke: \.15px currentColor/);
     assert.match(rule, /font-family: "Bahnschrift", "DarkFlowDigits"/);
-    assert.match(rule, /letter-spacing: -\.6rpx/);
+    assert.match(rule, /letter-spacing: -\.[36]rpx/);
   }
   for (const selector of ['one-day-menu', 'one-day-hk-link']) {
     assert.match(styles.match(new RegExp(`\\.${selector} \\{([^}]+)\\}`))[1], /pointer-events: none/);
@@ -182,14 +204,14 @@ test('一日菜单和港资链接仅展示，资金固定选中；汇总加粗�
 });
 
 test('柱边金额采用固定CSS属性名，负数在柱底、正数在柱顶，兼容小程序编译', () => {
-  const markup = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.wxml'), 'utf8');
+  const markup = resultMarkup();
   assert.match(markup, /wx:if="\{\{item.positive\}\}" class="one-day-value positive" style="left:\{\{item.center\}\}%;bottom:\{\{item.labelOffset\}\}%"/);
   assert.match(markup, /wx:if="\{\{!item.positive\}\}" class="one-day-value negative" style="left:\{\{item.center\}\}%;top:\{\{item.labelOffset\}\}%"/);
   assert.doesNotMatch(markup, /\{\{item.positive \? 'bottom' : 'top'\}\}/);
 });
 
 test('页面去除外层卡片和左右padding，3/5日净流入沿用1日数字字体并加粗', () => {
-  const styles = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.wxss'), 'utf8');
+  const styles = resultStyles();
   const rule = name => styles.match(new RegExp(`\\.${name} \\{([^}]+)\\}`))[1];
   assert.match(rule('page'), /padding: 24rpx 20px 70rpx/);
   assert.match(rule('card'), /padding: 30rpx 0/);
@@ -201,21 +223,30 @@ test('页面去除外层卡片和左右padding，3/5日净流入沿用1日数字
 });
 
 test('紧凑头部保留数据时间，分享入口替换为金手指预览；周期选中红底白字', () => {
-  const markup = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.wxml'), 'utf8');
+  const markup = resultMarkup();
   assert.match(markup, /数据时间 \{\{result.displayDataTime\}\}/);
   assert.doesNotMatch(markup, /查询快照|生成分享图|bindtap="generateSharePoster"|数据日期 \{\{result.tradeDate/);
   assert.match(markup, /bindtap="openGoldPreview"/);
   assert.match(markup, /查看今日金手指阴阳谱/);
-  assert.match(markup, /fund-heading-row[\s\S]*同花顺暗盘[\s\S]*fund-period-tabs/);
+  assert.match(markup, /fund-heading-row[\s\S]*同花暗盘[\s\S]*fund-period-tabs/);
   for (const day of [1, 3, 5]) assert.match(markup, new RegExp(`bindtap="switchFundView">${day}日`));
-  const styles = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.wxss'), 'utf8');
+  const styles = resultStyles();
   const active = styles.match(/\.fund-period-tabs \.segment\.active \{([^}]+)\}/)[1];
   assert.match(active, /color: #fff/);
   assert.match(active, /background: #f33f3a/);
 });
 
+test('1日3日5日汇总文字统一常规字重，数值保留适度加粗', () => {
+  const markup = resultMarkup();
+  const styles = resultStyles();
+  assert.match(markup, /fundView === 'trend3' \|\| fundView === 'trend5' \? 'period-summary' : ''/);
+  assert.match(markup, /class="one-day-summary-label">\{\{item.label\}\}/);
+  assert.match(styles, /\.one-day-summary-label, \.period-summary \.one-day-summary-label \{ font-weight: 400; font-synthesis: none; \}/);
+  assert.match(styles, /\.one-day-total \{[^}]*font-weight: 500;/);
+});
+
 test('汇总名称加粗，标题加粗、港资无下划线；底部标签独立留出间距', () => {
-  const styles = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.wxss'), 'utf8');
+  const styles = resultStyles();
   const rule = name => styles.match(new RegExp(`\\.${name} \\{([^}]+)\\}`))[1];
   assert.match(rule('one-day-summary-item'), /font-family: "DarkFlowLabels"/);
   assert.match(rule('one-day-summary-item'), /font-weight: 700/);
@@ -226,7 +257,7 @@ test('汇总名称加粗，标题加粗、港资无下划线；底部标签独�
   assert.match(rule('one-day-name'), /bottom: -20rpx/);
   assert.match(rule('one-day-chart'), /margin-bottom: 20rpx/);
   assert.match(rule('one-day-flow'), /border: none/);
-  const markup = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.wxml'), 'utf8');
+  const markup = resultMarkup();
   assert.match(markup, /one-day-info-glyph/);
   assert.match(markup, /one-day-info-dot/);
   assert.match(markup, /one-day-info-stem/);

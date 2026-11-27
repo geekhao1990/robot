@@ -4,10 +4,16 @@ const { goldAccess, pubUser, pubNote, pubSettings, reviewModeApplies, webClient 
 const auth = require('../auth');
 const { typeLabel } = require('../content-types');
 const { resourceList } = require('../resource-links');
-const { canViewNote, findViewableNote, isDarkFundNote } = require('../note-access');
+const { canViewNote, findViewableNote, isDarkFundNote, isPrivateDarkFundNote } = require('../note-access');
 const goldFingerSync = require('../gold-finger-sync');
+const goldShare = require('../gold-share');
 const { isLiveCourse, today } = require('../live-course');
 const analytics = require('../analytics');
+function contentData() {
+  const data=db.get();
+  if(require('../course-policy').ensureRotation(data))db.save();
+  return data;
+}
 
 module.exports = function register(router, HttpError) {
   const requireReader = (ctx) => {
@@ -27,9 +33,7 @@ module.exports = function register(router, HttpError) {
     if (!goldAccess(reader)) throw new HttpError(403, '金手指权益未开通或已过期');
     return db.get();
   };
-  const goldEntryEnabled = (data, ctx) => webClient(ctx)
-    ? data.settings && data.settings.goldFingerEntryEnabled !== false
-    : pubSettings(data).goldFingerEntryEnabled === true;
+  const directoryExclusion = (data, ctx) => reviewModeApplies(ctx, data) ? isPrivateDarkFundNote : isDarkFundNote;
   const sortedGoldRecords = (data) => (data.goldFingerRecords || [])
     .filter((item) => {
       const day = new Date(`${item.date}T00:00:00Z`).getUTCDay();
@@ -45,36 +49,28 @@ module.exports = function register(router, HttpError) {
   router.get('/api/settings', (ctx) => {
     const data = db.get();
     const allowed = goldAccess(optionalReader(ctx, data));
-    const settings = pubSettings(data);
-    if (webClient(ctx)) {
-      const entryEnabled = data.settings && data.settings.goldFingerEntryEnabled !== false;
-      settings.reviewModeEnabled = false;
-      settings.goldFingerEntryEnabled = entryEnabled;
-      settings.featuredNoteId = entryEnabled ? ((data.notes || []).find((note) => note.id === data.settings.featuredNoteId && note.type === 'gold' && note.visible !== false)
-        || (data.notes || []).find((note) => note.type === 'gold' && note.visible !== false)
-        || {}).id || '' : '';
-    }
-    return {
-      ...settings,
-      goldAccess: allowed,
-      featuredNoteId: settings.featuredNoteId,
-    };
+    return { ...pubSettings(data), goldAccess: allowed };
   });
 
   // 首页 feed
   router.get('/api/feed', (ctx) => {
     const { tab = 'discover', page = 1, size = 10 } = ctx.query;
-    const d = db.get();
+    const d = contentData();
+    if (tab === 'live' && d.settings?.reviewModeEnabled === true) {
+      return { list: [], hasMore: false, total: 0, filters: [] };
+    }
     let reader = optionalReader(ctx, d);
-    const showGold = goldEntryEnabled(d, ctx);
-    let list = d.notes.filter((note) => !isDarkFundNote(note) && canViewNote(d, note, reader) && (note.type !== 'gold' || showGold));
+    let list = d.notes.filter((note) => canViewNote(d, note, reader));
     const live = list.filter(isLiveCourse);
+    const freeLive = note => require('../course-policy').isFree(note,d);
     const liveFilters = [{key:'all',label:'全部',count:live.length},{key:'today',label:'今日课程',count:live.filter(n=>n.liveDate===today()).length}];
-    for(const name of new Set([...(d.liveTableAnchors || []),...live.flatMap(n=>n.liveAnchors || [])])) {
-      liveFilters.push({key:name,label:name,count:live.filter(n=>(n.liveAnchors || []).includes(name)).length});
+    liveFilters.splice(1,0,{key:'free',label:'免费课程',count:live.filter(freeLive).length});
+    const teacherNames=[...new Set([...(d.liveTableAnchors || []),...live.flatMap(n=>n.liveAnchors || [])])];
+    for(const name of teacherNames) {
+      liveFilters.push({key:name,label:require('../course-policy').teacherLabel(name,teacherNames),count:live.filter(n=>(n.liveAnchors || []).includes(name)).length});
     }
     if (tab === 'live') {
-      list=live.filter(n=>!ctx.query.filter || ctx.query.filter==='all' || (ctx.query.filter==='today' ? n.liveDate===today() : (n.liveAnchors || []).includes(ctx.query.filter)))
+      list=live.filter(n=>!ctx.query.filter || ctx.query.filter==='all' || (ctx.query.filter==='free' ? freeLive(n) : ctx.query.filter==='today' ? n.liveDate===today() : (n.liveAnchors || []).includes(ctx.query.filter)))
         .sort((a,b)=>(Number(b.time)||0)-(Number(a.time)||0));
     } else if (tab === 'following') {
       reader = requireReader(ctx);
@@ -85,9 +81,11 @@ module.exports = function register(router, HttpError) {
       // 首页：最新金手指、最新广告固定前两位，其余按时间倒序。
       const sorted = list.slice().sort((a, b) => (Number(b.time) || 0) - (Number(a.time) || 0));
       const latestGold = sorted.find((note) => note.type === 'gold');
+      const darkNotes = sorted.filter(isDarkFundNote);
       const latestAd = sorted.find((note) => note.type === 'ad');
-      const pinnedIds = new Set([latestGold && latestGold.id, latestAd && latestAd.id].filter(Boolean));
-      list = [latestGold, latestAd].filter(Boolean).concat(sorted.filter((note) => !pinnedIds.has(note.id)));
+      const pinned = [latestGold, ...darkNotes, latestAd].filter(Boolean);
+      const pinnedIds = new Set(pinned.map((note) => note.id));
+      list = pinned.concat(sorted.filter((note) => !pinnedIds.has(note.id)));
     } else if (tab === 'material') {
       list = list.filter((n) => !n.type || n.type === 'normal' || n.type === 'material').sort((a, b) => b.time - a.time);
     } else if (tab === 'course') {
@@ -98,21 +96,21 @@ module.exports = function register(router, HttpError) {
     const p = Number(page) || 1;
     const s = Number(size) || 10;
     const start = (p - 1) * s;
-    return { list: list.slice(start, start + s).map(pubNote), hasMore: start + s < list.length, total: list.length, ...(tab==='live'?{filters:liveFilters}:{}) };
+    return { list: list.slice(start, start + s).map(note => pubNote(note, d)), hasMore: start + s < list.length, total: list.length, ...(tab==='live'?{filters:liveFilters}:{}) };
   });
 
   router.get('/api/categories', () => db.get().categories);
   router.get('/api/hotSearch', () => db.get().hotSearch);
 
   router.get('/api/search', (ctx) => {
-    const data = db.get();
+    const data = contentData();
     const reader = optionalReader(ctx, data);
-    const showGold = goldEntryEnabled(data, ctx);
+    const excluded = directoryExclusion(data, ctx);
     const kw = String(ctx.query.kw || '').trim().toLowerCase();
     if (!kw) return [];
     const contains = (value) => String(value || '').toLowerCase().includes(kw);
     return data.notes.filter(
-      (n) => !isDarkFundNote(n) && canViewNote(data, n, reader) && (n.type !== 'gold' || showGold) && (
+      (n) => !excluded(n) && canViewNote(data, n, reader) && (
         contains(n.title) ||
         contains(n.content) ||
         contains(n.category) ||
@@ -120,27 +118,22 @@ module.exports = function register(router, HttpError) {
         (n.tags || []).some(contains) ||
         contains(n.author && n.author.name)
       )
-    ).map(pubNote);
+    ).map(note => pubNote(note, data));
   });
 
   router.get('/api/notes/:id', (ctx) => {
-    const data = db.get();
+    const data = contentData();
     const reader = optionalReader(ctx, data);
-    const candidate = data.notes.find((note) => note.id === ctx.params.id);
-    if (reviewModeApplies(ctx, data) && candidate && (candidate.type === 'gold' || isDarkFundNote(candidate))) {
-      throw new HttpError(404, 'not found');
-    }
     const n = findViewableNote(data, ctx.params.id, reader);
-    if (!n || (n.type === 'gold' && !goldEntryEnabled(data, ctx))) { const e = new Error('not found'); e.status = 404; throw e; }
-    return pubNote(n);
+    if (!n) { const e = new Error('not found'); e.status = 404; throw e; }
+    return pubNote(n, data);
   });
 
-  // 暗盘页广告预览：登录即可查看最新一期，不授予会员或历史记录权限。
+  // 暗盘页预览也要求有效金手指权益，不再向过期用户提供广告入口。
   // 广告完成由小程序 SDK 回调控制；此只读接口不声称验证了广告观看凭证。
   router.get('/api/gold-finger/preview', (ctx) => {
+    const data = requireGoldAccess(ctx);
     const reader = requireReader(ctx);
-    const data = db.get();
-    if (reviewModeApplies(ctx, data) || !goldEntryEnabled(data, ctx)) throw new HttpError(403, '功能暂未开放');
     const currentDate = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
     const latest = sortedGoldRecords(data).find(item => /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date <= currentDate);
     analytics.record(data, { type: 'gold_view', userId: reader.id, source: 'dark_funds_preview' });
@@ -180,6 +173,11 @@ module.exports = function register(router, HttpError) {
     };
   });
 
+  router.get('/api/gold-finger/market', (ctx) => {
+    requireGoldAccess(ctx);
+    return require('../gold-market').snapshot();
+  });
+
   // 点金历史固定每页 10 条；没有后台记录的非交易日不会出现在结果中。
   router.get('/api/gold-finger/history', (ctx) => {
     const data = requireGoldAccess(ctx);
@@ -201,18 +199,38 @@ module.exports = function register(router, HttpError) {
     };
   });
 
+  const sharePayload = async (ctx) => {
+    requireGoldAccess(ctx);
+    const poster = await goldShare.poster();
+    const data = db.get();
+    const date = poster.record.date;
+    return {
+      date,
+      imageUrl: poster.posterUrl || poster.url,
+      generatedAt: poster.generatedAt,
+      automaticSendTime: '15:00',
+      robots: goldShare.robotConfiguration(data),
+      delivery: goldShare.deliveryStatus(data, date),
+    };
+  };
+
+  router.get('/api/gold-finger/share', async (ctx) => sharePayload(ctx));
+
   // 激励广告完成后由小程序单独请求。
   router.get('/api/notes/:id/resource', (ctx) => {
     const reader = requireReader(ctx);
-    const data = db.get();
+    const data = contentData();
+    if (reviewModeApplies(ctx, data)) throw new HttpError(404, 'not found');
     const note = data.notes.find((n) => n.id === ctx.params.id && canViewNote(data, n, reader));
     if (!note) throw new HttpError(404, 'not found');
     if (note.type === 'gold') throw new HttpError(400, '金手指内容请进入会员专属页面查看');
-    if (!isLiveCourse(note) && note.type === 'course' && note.free !== true && !goldAccess(reader)) {
-      throw new HttpError(403, '该课程资料仅限有效期内的金手指会员领取');
+    const policy = require('../course-policy');
+    if (!policy.isFree(note, data) && !policy.courseAccess(reader)) {
+      throw new HttpError(403, '该收费笔记仅限有效期内的直播课会员领取');
     }
     const resources = resourceList(note);
     if (!resources.length) throw new HttpError(404, '暂未配置获取地址');
+    if (webClient(ctx) && !(Number(reader.serviceExpire) > Date.now())) throw new HttpError(403, '请在小程序领取网盘资料');
     return { resources, url: resources[0].url };
   });
 
@@ -225,8 +243,8 @@ module.exports = function register(router, HttpError) {
 
   router.get('/api/users/:id/notes', (ctx) => {
     const reader = requireReader(ctx);
-    const data = db.get();
-    const showGold = goldEntryEnabled(data, ctx);
-    return data.notes.filter((n) => n.authorId === ctx.params.id && !isDarkFundNote(n) && canViewNote(data, n, reader) && (n.type !== 'gold' || showGold)).map(pubNote);
+    const data = contentData();
+    const excluded = directoryExclusion(data, ctx);
+    return data.notes.filter((n) => n.authorId === ctx.params.id && !excluded(n) && canViewNote(data, n, reader)).map(note => pubNote(note, data));
   });
 };
