@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const auth = require('./auth');
 const audit = require('./audit');
 const db = require('./db');
+const { warmThumbnail } = require('./image-thumbnail');
 
 const UPLOAD_DIR = path.join(__dirname, '../public/uploads');
 const MAX = 5 * 1024 * 1024 + 256 * 1024; // 文件5MB，额外空间用于 multipart 头
@@ -140,6 +141,7 @@ function handleUpload(req, res, sendJson) {
       const name = 'up_' + Date.now() + '_' + crypto.randomBytes(8).toString('hex') + ext;
       fs.mkdirSync(UPLOAD_DIR, { recursive: true });
       fs.writeFileSync(path.join(UPLOAD_DIR, name), file.data, { mode: 0o644, flag: 'wx' });
+      warmThumbnail(name, 480);
       const proto = req.headers['x-forwarded-proto'] || 'http';
       const host = req.headers.host || 'localhost';
       if (auth.isAdmin(req.headers.authorization)) {

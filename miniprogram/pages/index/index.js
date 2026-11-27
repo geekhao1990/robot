@@ -62,7 +62,8 @@ Page({
       this.setData({ page: 1, hasMore: true });
       this.loadFeed(true);
     } else {
-      // 每次回到首页都重新读取全局入口开关；单个用户权益不影响金手指笔记展示。
+      // 短时间内返回首页时沿用现成瀑布流，避免整页卡片和图片重复重建。
+      if (this._lastFeedLoadedAt && Date.now() - this._lastFeedLoadedAt < 60 * 1000) return;
       this.setData({ page: 1, hasMore: true });
       this.loadFeed(true);
     }
@@ -133,6 +134,7 @@ Page({
     api.getFeed({ tab, page, size: 8, filter }).then((res) => {
       if(tab!==this.data.tab || filter!==this.data.liveFilter || intentVersion !== (this._feedIntentVersion || 0)) { this.setData({loading:false}); return this.loadFeed(true); }
       this.distribute(res.list, reset);
+      this._lastFeedLoadedAt = Date.now();
       this.setData({
         page: page + 1,
         hasMore: res.hasMore,

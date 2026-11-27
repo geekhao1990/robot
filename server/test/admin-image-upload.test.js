@@ -7,7 +7,7 @@ const {EventEmitter}=require('node:events');
 function backend(){
   const module={exports:{}};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/upload.js'),'utf8'),{module,Buffer,__dirname:path.join(__dirname,'../src'),require:id=>({
-    fs:{mkdirSync(){},writeFileSync(){}},'./auth':{userIdFor:()=>null,isAdmin:()=>true},'./audit':{record(){}},'./db':{flush:async()=>{}}
+    fs:{mkdirSync(){},writeFileSync(){}},'./auth':{userIdFor:()=>null,isAdmin:()=>true},'./audit':{record(){}},'./db':{flush:async()=>{}},'./image-thumbnail':{warmThumbnail(){}}
   }[id]||require(id))});return module.exports;
 }
 const jpg=Buffer.from('ffd8ffc00011080001000103011100021100031100ffd9','hex');

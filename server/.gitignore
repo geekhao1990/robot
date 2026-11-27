@@ -1,6 +1,7 @@
 node_modules/
 .env
 data/db.json
+data/image-thumbnails/
 public/uploads/
 certs/
 *.pem

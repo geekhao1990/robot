@@ -6,6 +6,7 @@ const url = require('url');
 const db = require('./db');
 const { createRouter, HttpError } = require('./router');
 const { handleUpload } = require('./upload');
+const { serveThumbnail } = require('./image-thumbnail');
 const audit = require('./audit');
 const goldFingerSync = require('./gold-finger-sync');
 const liveTableSync = require('./live-table-sync');
@@ -45,10 +46,24 @@ function serveFile(res, sub, rel) {
   if (rel === '/' || rel === '') rel = '/index.html';
   const baseDir = path.join(STATIC_DIR, sub);
   const file = path.join(baseDir, rel);
-  if (!file.startsWith(baseDir)) { res.writeHead(403); return res.end(); }
+  const relative = path.relative(baseDir, file);
+  if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+    res.writeHead(403);
+    return res.end();
+  }
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); return res.end('Not Found'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    const ext = path.extname(file).toLowerCase();
+    const headers = {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Content-Length': buf.length,
+    };
+    if (['.png', '.jpg', '.jpeg', '.gif', '.webp'].includes(ext)) {
+      headers['Cache-Control'] = sub === 'uploads'
+        ? 'public, max-age=604800, immutable'
+        : 'public, max-age=86400';
+    }
+    res.writeHead(200, headers);
     res.end(buf);
   });
 }
@@ -90,10 +105,18 @@ const server = http.createServer((req, res) => {
   if (pathname === '/web' || pathname.startsWith('/web/')) return serveFile(res, 'web', pathname.replace(/^\/web/, ''));
   // 静态后台
   if (pathname === '/admin' || pathname.startsWith('/admin/')) return serveFile(res, 'admin', pathname.replace(/^\/admin/, ''));
+  // 首页缩略图按需生成；原图始终保留。
+  if (pathname.startsWith('/uploads/thumbs/')) {
+    return serveThumbnail(req, res, pathname.slice('/uploads/thumbs/'.length));
+  }
   // 上传的图片
   if (pathname.startsWith('/uploads/')) return serveFile(res, 'uploads', pathname.replace(/^\/uploads/, ''));
   // 管理后台与小程序公用图片
   if (pathname.startsWith('/assets/')) return serveFile(res, 'assets', pathname.replace(/^\/assets/, ''));
+  // 首页课程封面缩略图。
+  if (pathname.startsWith('/images/thumbs/course-cover/')) {
+    return serveThumbnail(req, res, pathname.slice('/images/thumbs/course-cover/'.length), 'courseCover');
+  }
   // 直播课本地头图
   if (pathname.startsWith('/images/')) return serveFile(res, 'images', pathname.replace(/^\/images/, ''));
   // 图片上传（multipart，需单独读取原始字节）

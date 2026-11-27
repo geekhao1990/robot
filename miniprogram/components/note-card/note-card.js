@@ -1,6 +1,7 @@
 const { formatCount, noteAuthorAvatar } = require('../../utils/util');
 const store = require('../../utils/store');
 const { preloadNoteImages } = require('../../utils/note-image-preload');
+const { thumbnailUrl } = require('../../utils/image-url');
 
 function displayRatio(value) {
   const ratio = Number(value) || 1.3;
@@ -25,7 +26,7 @@ Component({
 
   data: {
     ratio: 1.3,
-    imageList: [],
+    cover: '',
     likeText: '0',
     cardTitle: '',
     authorName: '',
@@ -48,14 +49,12 @@ Component({
       if (!this._cardAttached) return;
       const note = value || {};
       const author = note.author || {};
-      const imageList = Array.isArray(note.images) && note.images.length
-        ? note.images.filter(Boolean)
-        : (note.cover ? [note.cover] : []);
+      const cover = (Array.isArray(note.images) ? note.images.find(Boolean) : '') || note.cover || '';
       // 基础点赞数（不含当前用户）：likes 已包含「已赞 +1」，反推出 base
       this.likeBase = (Number(note.likes) || 0) - (note.liked ? 1 : 0);
       this.setData({
         ratio: displayRatio(note.coverRatio),
-        imageList,
+        cover: thumbnailUrl(cover),
         likeText: formatCount(note.likes),
         cardTitle: String(note.title || ''),
         authorName: String(author.name || ''),
@@ -65,7 +64,6 @@ Component({
 
     onCoverLoad(e) {
       if (!this._cardAttached) return;
-      if (Number(e.currentTarget.dataset.index) !== 0) return;
       const width = Number(e.detail && e.detail.width);
       const height = Number(e.detail && e.detail.height);
       if (!width || !height) return;
