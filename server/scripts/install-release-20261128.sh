@@ -7,6 +7,8 @@ STAMP="$(date +%Y%m%d%H%M%S)"
 BACKUP="$(mktemp -d "/tmp/robot-release-20261128-$STAMP-XXXXXXXX")"
 SWAPPED=0
 RESTARTED=0
+SERVICE_USER=""
+SERVICE_GROUP=""
 
 fail() {
   echo "$*" >&2
@@ -94,6 +96,40 @@ print_service_logs() {
   fi
 }
 
+detect_service_identity() {
+  if command -v systemctl >/dev/null 2>&1 &&
+     systemctl cat robot-api.service >/dev/null 2>&1; then
+    SERVICE_USER="$(systemctl show robot-api.service --property User --value 2>/dev/null || true)"
+    SERVICE_GROUP="$(systemctl show robot-api.service --property Group --value 2>/dev/null || true)"
+  fi
+
+  if [[ -z "$SERVICE_USER" ]]; then
+    SERVICE_USER="$(stat -c '%U' "$APP/data" 2>/dev/null || true)"
+  fi
+  [[ -n "$SERVICE_USER" ]] || SERVICE_USER="root"
+  if [[ -z "$SERVICE_GROUP" ]]; then
+    SERVICE_GROUP="$(id -gn "$SERVICE_USER" 2>/dev/null || true)"
+  fi
+  [[ -n "$SERVICE_GROUP" ]] || SERVICE_GROUP="$SERVICE_USER"
+}
+
+ensure_runtime_permissions() {
+  id -u >/dev/null 2>&1 || return
+  [[ "$(id -u)" == "0" ]] ||
+    fail "需要 root 权限修复 robot-api 运行文件权限"
+  id "$SERVICE_USER" >/dev/null 2>&1 ||
+    fail "robot-api 运行用户不存在：$SERVICE_USER"
+
+  mkdir -p "$APP/data" "$APP/public/uploads"
+  chown "$SERVICE_USER:$SERVICE_GROUP" "$APP/data" "$APP/public/uploads"
+  find "$APP/data" -type d -exec chown "$SERVICE_USER:$SERVICE_GROUP" {} +
+  find "$APP/data" -type d -exec chmod 700 {} +
+  find "$APP/data" -type f -exec chown "$SERVICE_USER:$SERVICE_GROUP" {} +
+  find "$APP/data" -type f -exec chmod 600 {} +
+  chown -R "$SERVICE_USER:$SERVICE_GROUP" "$APP/public/uploads"
+  chown -R "$SERVICE_USER:$SERVICE_GROUP" "$APP/src" "$APP/public/admin"
+}
+
 detect_port() {
   local saved pid cwd command_line main_pid
   if [[ -f "$APP/.env" ]]; then
@@ -173,6 +209,8 @@ cp -a "$SOURCE/scripts/." "$APP/scripts/"
 
 [[ -f "$APP/.env" ]] || echo "警告：$APP/.env 不存在，服务可能无法连接数据库。"
 [[ -d "$APP/node_modules" ]] || echo "警告：$APP/node_modules 不存在；依赖未变化时请确认服务仍可启动。"
+detect_service_identity
+ensure_runtime_permissions
 
 if [[ "${SKIP_RESTART:-0}" == "1" ]]; then
   trap - EXIT
