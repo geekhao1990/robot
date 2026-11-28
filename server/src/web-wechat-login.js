@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 const db = require('./db');
 const auth = require('./auth');
+const { ensureProfileSignature } = require('./profile-signature');
+const { touchLoginAvatar } = require('./default-avatars');
 
 const states = new Map();
 const STATE_TTL = 10 * 60 * 1000;
@@ -59,16 +61,18 @@ function createUser(unionid, profile) {
     id: 'wx_' + crypto.createHash('sha256').update(`union:${unionid}`).digest('hex').slice(0, 16),
     wxUnionId: unionid,
     wxWebOpenId: profile.openid || '',
-    name: profile.nickname || '微信用户',
-    avatar: profile.headimgurl || 'https://app.nankaitechschool.com/assets/avatars/author-68.jpg',
-    desc: '这个人很懒，什么都没留下', fans: 0, follows: 0, likes: 0,
+    name: '微信用户',
+    avatar: '',
+    follows: 0, likes: 0,
     goldExpire: 0, goldQuotaGiftMigrated: true,
     serviceExpire: 0, servicePlan: '', courseAccessPermanent: false,
     official: false, darkFundEnabled: true, decisionPioneerEnabled: false, darkFundRemaining: 0, goldDarkFundLastUsedDate: '',
     darkFundManualRemaining: 0, darkFundServiceRemaining: 0, darkFundServiceMonth: '',
     createdAt: Date.now(), tags: ['new', 'web-wechat'],
   };
+  touchLoginAvatar(user);
   require('./new-user-gold').grantNewUserGold(user);
+  ensureProfileSignature(user);
   return user;
 }
 
@@ -111,8 +115,7 @@ async function complete(query) {
     data.users.push(user);
   } else {
     user.wxWebOpenId = profile.openid || user.wxWebOpenId || '';
-    if (profile.nickname) user.name = profile.nickname;
-    if (profile.headimgurl) user.avatar = profile.headimgurl;
+    touchLoginAvatar(user);
   }
   await db.save();
   return auth.issue(user.id);

@@ -85,6 +85,9 @@
   .switch input:checked + .switch-slider { background: var(--primary); }
   .switch input:checked + .switch-slider::before { transform: translateX(18px); }
   .switch-cell { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .switch-cell:has(input:checked) > span { color: var(--primary); }
+  .switch input:focus-visible + .switch-slider { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .switch input:disabled + .switch-slider { cursor: wait; }
   /* 弹窗 */
   .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 20; }
   .modal { background: #fff; border-radius: 12px; width: 520px; max-height: 86vh; overflow: auto; padding: 24px; }
@@ -129,6 +132,14 @@
   .gold-sync-item .label { color: #8a8f99; font-size: 12px; }
   .gold-sync-item .value { margin-top: 5px; color: #25272b; font-size: 14px; line-height: 1.5; word-break: break-word; }
   .gold-sync-error { margin-top: 12px; padding: 10px 12px; color: #c6283d; font-size: 13px; background: #fff1f3; border-radius: 7px; }
+  .gold-share-send-result { margin-top:12px; padding:10px 12px; font-size:13px; border-radius:7px; }
+  .gold-share-send-result.success { color:#16734b; background:#eaf8f0; }
+  .gold-share-send-result.error { color:#c6283d; background:#fff1f3; }
+  .gold-share-send-result.pending { color:#8a6512; background:#fff8df; }
+  .gold-share-send-result { margin-top:12px; padding:10px 12px; font-size:13px; border-radius:7px; }
+  .gold-share-send-result.success { color:#16734b; background:#eaf8f0; }
+  .gold-share-send-result.error { color:#c6283d; background:#fff1f3; }
+  .gold-share-send-result.pending { color:#8a6512; background:#fff8df; }
   .banner-admin-list { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; }
   .banner-admin-card { width: 250px; overflow: hidden; background: #fafafa; border: 1px solid #eee; border-radius: 10px; }
   .banner-admin-card img { display: block; width: 100%; height: 110px; object-fit: cover; background: #eee; }
@@ -185,7 +196,7 @@
       <div class="err" id="loginErr"></div>
       <input id="username" placeholder="账号 (admin)" value="admin" />
       <input id="password" type="password" placeholder="密码 (admin)" value="admin" />
-      <button onclick="doLogin()">登 录</button>
+      <button id="adminLoginButton" disabled>加载中…</button>
     </div>
   </div>
 
@@ -195,14 +206,14 @@
       <div class="logo">NiuLai<span>·</span>股票管理系统</div>
       <div class="nav-item active" data-view="overview" onclick="switchView('overview')">📊 数据概览</div>
       <div class="nav-item" data-view="notes" onclick="switchView('notes')">📝 笔记管理</div>
+      <div class="nav-item" data-view="tutorials" onclick="switchView('tutorials')">▶ 使用教程</div>
       <div class="nav-item" data-view="goldFinger" onclick="switchView('goldFinger')">☝️ 金手指数据</div>
       <div class="nav-item" data-view="aiMedia" onclick="switchView('aiMedia')">🖼️ AI自媒体</div>
       <div class="nav-item" data-view="users" onclick="switchView('users')">👤 用户管理</div>
       <div class="nav-item" data-view="darkFundOrders" onclick="switchView('darkFundOrders')">📈 暗盘工单</div>
       <div class="nav-item" data-view="paymentOrders" onclick="switchView('paymentOrders')">🧾 订单管理</div>
       <div class="nav-item" data-view="giftCards" onclick="switchView('giftCards')">🎁 礼品卡管理</div>
-      <div class="nav-item" data-view="withdrawals" onclick="switchView('withdrawals')">💰 提现审核<span class="nav-badge" id="withdrawBadge"></span></div>
-      <div class="nav-item" data-view="points" onclick="switchView('points')">🧾 积分记录<span class="nav-badge" id="anomalyBadge"></span></div>
+        <div class="nav-item" data-view="points" onclick="switchView('points')">🧾 积分记录<span class="nav-badge" id="anomalyBadge"></span></div>
       <div class="nav-item" data-view="logs" onclick="switchView('logs')">📋 操作日志</div>
       <div class="nav-item" data-view="categories" onclick="switchView('categories')">🏷️ 笔记类型</div>
       <div class="nav-item" data-view="settings" onclick="switchView('settings')">⚙️ 功能设置</div>
@@ -225,12 +236,12 @@
 <script src="/admin/ladder-layout.js?v=20261021-review1"></script>
 <script src="/admin/media-wording.js?v=20261021-review1"></script>
 <script src="/admin/media-review.js?v=20261021-review1"></script>
-<script src="/admin/ladder.js?v=20261021-review1"></script>
-<script src="/admin/article-rewrite.js"></script>
+<script src="/admin/ladder.js?v=20261122-nav1"></script>
 <script src="/admin/article-cards-layout.js"></script>
 <script src="/admin/article-cards.js"></script>
 <script src="/admin/fund-article.js"></script>
 <script src="/admin/dragon-layout.js"></script>
+<script src="/admin/tutorials.js?v=20261122-nav1"></script>
 <script>
 const API = '';
 let token = localStorage.getItem('admin_token') || '';
@@ -268,6 +279,7 @@ function doLogin() {
 }
 
 function logout() {
+  leaveAdminPage();
   token = ''; me = '';
   localStorage.removeItem('admin_token'); localStorage.removeItem('admin_user');
   if (_badgeTimer) { clearInterval(_badgeTimer); _badgeTimer = null; }
@@ -298,12 +310,12 @@ function showAdminToast(message, type = 'success') {
     _adminToastTimer = null;
   }, 3000);
 }
-const TITLES = { overview: '数据概览', notes: '笔记管理', goldFinger: '金手指数据', users: '用户管理', darkFundOrders: '暗盘工单', paymentOrders: '订单管理', withdrawals: '提现审核', points: '积分记录', logs: '操作日志', categories: '笔记类型', settings: '功能设置' };
+const TITLES = { overview: '数据概览', notes: '笔记管理', goldFinger: '金手指数据', users: '用户管理', darkFundOrders: '暗盘工单', paymentOrders: '订单管理', withdrawals: '历史提现记录', points: '积分记录', logs: '操作日志', categories: '笔记类型', settings: '功能设置' };
 const BASE_CATEGORIES = ['资料', '课程', '金手指', '广告'];
 const GIFT_CARD_LABELS = {
-  gold: '金手指卡（自定义天数 + 5次暗盘）',
-  service_month: '服务包月卡（30天 + 每30天15次暗盘）',
-  service_year: '服务包年卡（360天 + 每30天15次暗盘）',
+  gold: '金手指卡（历史停用）',
+  service_month: '服务包月卡（30天 · 全功能 · 暗盘不限次 · 免激励广告）',
+  service_year: '服务包年卡（360天 · 全功能 · 暗盘不限次 · 免激励广告）',
   dark_month: '暗盘包月卡（30天普通查询无限）',
   dark_1: '暗盘1次卡',
   dark_50: '暗盘50次卡',
@@ -316,13 +328,46 @@ TITLES.fundArticle = 'AI自媒体 / 暗盘三段论';
 TITLES.ladder = 'AI自媒体 / 连板天梯图生成';
 TITLES.dragon = 'AI自媒体 / 游资龙虎榜图生成';
 TITLES.articleRewrite = 'AI自媒体 / 复盘文章改写成图';
+let adminPage = null;
+
+function leaveAdminPage() {
+  if (adminPage) adminPage.controller.abort();
+  adminPage = null;
+}
+
+async function loadAdminView(name, load, render) {
+  const page = adminPage;
+  if (page?.name !== name) return;
+  const revision = ++page.revision;
+  const active = () => adminPage === page && page.revision === revision;
+  const timeout = setTimeout(() => {
+    if (!active()) return;
+    page.controller.abort();
+    document.getElementById('content').textContent = '加载超时，请刷新后重试';
+  }, 15000);
+  try {
+    const data = await load(path => api(path, { signal: page.controller.signal }));
+    if (active()) render(data);
+  } catch (error) {
+    if (active()) document.getElementById('content').textContent = '加载失败：' + error.message;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 function switchView(v) {
+  leaveAdminPage();
+  adminPage = { name: v, controller: new AbortController(), revision: 0 };
+  const content = document.getElementById('content');
+  for (const image of content.querySelectorAll('img[src]')) image.removeAttribute('src');
+  content.textContent = '加载中…';
   clearTimeout(_replayPollTimer);
-  const activeView = ['ladder','dragon','articleRewrite','fundArticle'].includes(v) ? 'aiMedia' : v;
+  const activeView = ['ladder','dragon','articleRewrite','fundArticle'].includes(v) ? 'aiMedia' : v === 'withdrawals' ? 'points' : v;
   document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.view === activeView));
   document.getElementById('viewTitle').textContent = TITLES[v];
   if (v === 'overview') renderOverview();
   if (v === 'notes') renderNotes();
+  if (v === 'tutorials') { document.getElementById('viewTitle').textContent = '使用教程'; renderTutorials(); }
   if (v === 'goldFinger') renderGoldFinger();
   if (v === 'ladder') renderLadder();
   if (v === 'dragon') renderLadder('dragon');
@@ -344,7 +389,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({
 
 // 概览
 function renderOverview() {
-  api('/api/admin/stats').then((s) => {
+  return loadAdminView('overview', read => read('/api/admin/stats'), (s) => {
     const m = s.monitoring || {};
     const dark = m.dark || {}, gold = m.gold || {}, users = m.users || {}, payments = m.payments || {}, freshness = m.freshness || {};
     const pct = (value) => value == null ? '待累计' : `${value}%`;
@@ -397,6 +442,7 @@ function renderOverview() {
 // 笔记
 const PAGE_SIZE = 10;
 let _notes = [], _users = [], _categories = BASE_CATEGORIES.slice();
+let _dailyFreeTeacher = {selected:'',options:[],allFreeActive:false};
 let _noteKeyword = '';
 let _notePage = 1;
 
@@ -410,23 +456,30 @@ function pagerHtml(page, pages, total, fnName) {
 }
 
 let _replayPollTimer, _replayStatus = { enabled: false, items: [] };
-function renderNotes() {
-  Promise.all([api('/api/admin/notes'), api('/api/admin/users'), api('/api/admin/categories')])
-    .then(([notes, users, categories]) => {
-      _notes = notes; _users = users; _categories = categories;
-      _notePage = 1;
-      drawNotes();
-      refreshReplayStatus();
-    });
+const switchWrites = new Set();
+async function renderNotes() {
+  return loadAdminView('notes', async read => {
+    return Promise.all([read('/api/admin/notes'), read('/api/admin/users'), read('/api/admin/categories'), read('/api/admin/course-free-teacher')]);
+  }, ([notes, users, categories, dailyFreeTeacher]) => {
+    _notes = notes; _users = users; _categories = categories; _dailyFreeTeacher = dailyFreeTeacher || {selected:'',options:[],allFreeActive:false};
+    _notePage = 1;
+    drawNotes();
+    refreshReplayStatus();
+  });
 }
 
-function doNoteSearch() {
+async function doNoteSearch() {
+  if (document.getElementById('viewTitle').textContent !== TITLES.notes) return;
   const inp = document.getElementById('noteSearch');
   _noteKeyword = (inp ? inp.value : '').trim();
   _notePage = 1;
   drawNotes();
 }
-function gotoNotePage(p) { _notePage = p; drawNotes(); }
+async function gotoNotePage(p) {
+  if (document.getElementById('viewTitle').textContent !== TITLES.notes) return;
+  _notePage = p;
+  drawNotes();
+}
 
 function drawNotes() {
   const kw = _noteKeyword.toLowerCase();
@@ -441,16 +494,27 @@ function drawNotes() {
   if (_notePage > pages) _notePage = pages;
   const start = (_notePage - 1) * PAGE_SIZE;
   const pageItems = all.slice(start, start + PAGE_SIZE);
+  const teacherOptions = Array.isArray(_dailyFreeTeacher.options) ? _dailyFreeTeacher.options : [];
+  const teacherControl = `<div class="card" style="margin-bottom:16px;padding:16px;border-left:4px solid #ff2442">
+        <strong>今日免费老师：${esc(_dailyFreeTeacher.selected || '未设置')}</strong>
+        ${_dailyFreeTeacher.allFreeActive ? '<span class="tag" style="margin-left:10px">直播课限时全免费中</span>' : ''}
+        <div class="toolbar" style="margin-top:12px">
+          <select id="dailyFreeTeacherSelect" ${teacherOptions.length ? '' : 'disabled'}>${teacherOptions.length
+            ? teacherOptions.map(value => `<option value="${esc(value)}" ${value === _dailyFreeTeacher.selected ? 'selected' : ''}>${esc(value)}</option>`).join('')
+            : '<option value="">当前课表暂无老师</option>'}</select>
+          <button class="btn-primary" onclick="changeDailyFreeTeacher(this)" ${teacherOptions.length ? '' : 'disabled'}>更换今日免费老师</button>
+        </div>
+      </div>`;
   const rows = pageItems.map((n, i) => `
     <tr>
       <td>${start + i + 1}</td>
-      <td><img src="${esc(n.cover)}" /></td>
+      <td>${n.cover ? `<img src="${esc(n.cover)}" loading="lazy" decoding="async" fetchpriority="low" />` : ''}</td>
       <td>${esc(n.title)}</td>
       <td>${esc(n.author && n.author.name)}</td>
       <td><span class="tag ${n.type === 'gold' ? 'gold' : (n.type === 'course' ? 'course' : (n.type === 'ad' ? 'ad' : ''))}">${esc(n.category || '资料')}</span></td>
       <td data-replay-note="${esc(n.id)}">${replayCell(n)}</td>
-      <td><div class="switch-cell"><label class="switch" title="是否显示"><input type="checkbox" ${n.visible !== false ? 'checked' : ''} onchange="toggleNoteFlag('${n.id}','visible',this.checked)" /><span class="switch-slider"></span></label><span>${n.visible !== false ? '显示' : '隐藏'}</span></div></td>
-      <td><div class="switch-cell"><label class="switch" title="是否免费"><input type="checkbox" ${n.free === true ? 'checked' : ''} onchange="toggleNoteFlag('${n.id}','free',this.checked)" /><span class="switch-slider"></span></label><span>${n.free === true ? '免费' : '收费'}</span></div></td>
+      <td><div class="switch-cell"><label class="switch" title="是否显示"><input type="checkbox" ${n.visible !== false ? 'checked' : ''} onchange="toggleNoteFlag('${n.id}','visible',this)" /><span class="switch-slider"></span></label><span>${n.visible !== false ? '显示' : '隐藏'}</span></div></td>
+      <td>${n.freePolicy === 'daily_teacher' ? `<span class="tag">${n.effectiveFree ? '今日免费' : '课程会员'}</span><small style="display:block;color:#888;margin-top:4px">工作日随机 · ${n.dailyFreeTeacher ? '本期'+esc(n.dailyFreeTeacher) : '请完善老师名单'}</small>` : `<div class="switch-cell"><label class="switch" title="是否免费"><input type="checkbox" ${n.free === true ? 'checked' : ''} onchange="toggleNoteFlag('${n.id}','free',this)" /><span class="switch-slider"></span></label><span>${n.free === true ? '免费' : '收费'}</span></div>`}</td>
       <td>赞 ${n.likes} · 藏 ${n.collects}</td>
       <td>
         <button class="btn-sm" onclick='editNote("${n.id}")'>编辑</button>
@@ -467,39 +531,123 @@ function drawNotes() {
       <button class="btn-primary" onclick="editNote()">+ 新增笔记</button>
       <button class="btn-primary" onclick="syncLiveCourses(this)">同步直播课程</button>
       <button class="btn-sm" onclick="checkReplayEnvironment(this)">检查回放接入</button>
-      <button class="btn-sm" id="replayAutoButton" onclick="toggleReplayAuto(this)">${_replayStatus.enabled ? '暂停自动回放处理' : '开启自动回放处理'}</button>
+      <button class="btn-sm" id="replayAutoButton" onclick="toggleReplayAuto(this)">${_replayStatus.enabled ? '暂停自动入队' : '开启自动入队'}</button>
     </div>
-    <div style="color:#64748b;margin:10px 0">用户端“录制中”不代表正在上传。下方“回放处理”显示服务器实际阶段；启用前请先检查接入，并选择一节课试运行。暂停只阻止后续自动任务，当前任务继续完成。</div>
+    ${teacherControl}
+    <div style="color:#64748b;margin:10px 0">用户端“录制中”不代表正在上传。下方“回放处理”显示服务器实际阶段。每节课程可单独停止或恢复。</div>
+    <div id="replaySyncInfo" style="color:#64748b;margin:10px 0"></div>
     <table><thead><tr><th>序号</th><th>封面</th><th>标题</th><th>作者</th><th>分类</th><th>回放处理</th><th>是否显示</th><th>是否免费</th><th>互动数据</th><th>操作</th></tr></thead>
     <tbody>${rows}</tbody></table>
     ${pagerHtml(_notePage, pages, total, 'gotoNotePage')}`;
 }
 
-function replayCell(note) {
+async function changeDailyFreeTeacher(button) {
+  const teacher = document.getElementById('dailyFreeTeacherSelect')?.value || '';
+  if (!teacher || teacher === _dailyFreeTeacher.selected) return showAdminToast('请选择其他免费老师', 'error');
+  button.disabled = true;
+  try {
+    const saved = await api('/api/admin/course-free-teacher', {method:'PUT', body:JSON.stringify({teacher})});
+    _dailyFreeTeacher = {...saved, options:saved.options || _dailyFreeTeacher.options};
+    _notes = _notes.map(note => note.freePolicy === 'daily_teacher'
+      ? {...note, dailyFreeTeacher:saved.teacher, effectiveFree:saved.allFreeActive || (note.liveAnchors || []).includes(saved.teacher)}
+      : note);
+    showAdminToast('今日免费老师已更换为 ' + saved.teacher);
+    drawNotes();
+  } catch (error) {
+    showAdminToast(error.message || '更换失败', 'error');
+    button.disabled = false;
+  }
+}
+
+async function sendReplayRobot(button) {
+  button.disabled = true;
+  try {
+    const result = await api('/api/admin/live-replay/' + encodeURIComponent(button.dataset.noteId) + '/send-robot', {method:'POST'});
+    if (result?.state === 'sent') showAdminToast('已发送到钉钉和飞书');
+    else showAdminToast(result?.error || '发送未完成', 'error');
+  } catch (e) { showAdminToast(e.message, 'error'); }
+  finally { button.disabled = false; await refreshReplayStatus(); }
+}
+
+function replayRobotCell(item, noteId) {
+  if (!item) return '';
+  const channels = item.channels || {};
+  const names = [['dingTalk', '钉钉'], ['feishu', '飞书']];
+  const lines = names.map(([key, label]) => {
+    const channel = channels[key] || {state:'unsent'};
+    const text = channel.state === 'sent' ? '已发送'
+      : channel.state === 'sending' || channel.state === 'pending' ? '待发送'
+      : channel.state === 'failed' ? '发送失败'
+      : channel.state === 'unknown' ? '结果未确认' : '未发送';
+    return `${label}：${text}${channel.error && channel.state !== 'sent' ? '（' + esc(channel.error) + '）' : ''}`;
+  });
+  return `<div class="replay-robot-status">${lines.join('<br>')}
+    <button class="btn-sm" data-note-id="${esc(noteId)}" onclick="sendReplayRobot(this)">${item.state === 'sent' ? '重新发送' : (item.state === 'unsent' ? '发送到机器人' : '手动补发')}</button></div>`;
+}
+
+const replayClock = new Intl.DateTimeFormat('zh-CN', {
+  timeZone:'Asia/Shanghai', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23',
+});
+function replayTimeline(item, expanded = false) {
+  const t = item.timing;
+  if (!t || (item.state !== 'complete' && !Object.values(t).some(Boolean))) return '';
+  const stamp = value => value > 0 ? replayClock.format(value) : '未记录';
+  const elapsed = t.uploadedAt && t.uploadStartedAt && t.uploadedAt >= t.uploadStartedAt
+    ? Math.round((t.uploadedAt - t.uploadStartedAt) / 1000) : null;
+  const duration = elapsed === null ? '' : (elapsed >= 60 ? Math.floor(elapsed / 60) + '分' : '') + elapsed % 60 + '秒';
+  const rows = [['入队', t.queuedAt], ['开始下载', t.downloadStartedAt],
+    ['开始上传', t.uploadStartedAt], ['上传完成', t.uploadedAt], ['回填完成', t.completedAt]];
+  return `<details class="replay-timeline" ${expanded ? 'open' : ''}><summary>入队 ${stamp(t.queuedAt)}${duration ? ' · 上传 ' + duration : ''}</summary>
+    ${rows.filter(([,value]) => value).map(([name,value]) => '<div>' + name + ' ' + stamp(value) + '</div>').join('')}
+    ${t.videoBytes > 0 ? '<div>视频大小 ' + (t.videoBytes / 1000000).toFixed(1) + ' MB</div>' : ''}</details>`;
+}
+function replayCell(note, expanded = false) {
   if (note.type !== 'live' && note.category !== '直播课' && note.resourceKind !== 'live-course') return '—';
   const item = _replayStatus.items.find(i => i.noteId === note.id);
   if (!item) return '<span style="color:#64748b">正在读取处理状态</span>';
-  const color = item.state === 'complete' ? '#16845b' : ['failed','blocked'].includes(item.state) ? '#c13343' : '#2563eb';
-  return `<div style="min-width:160px;max-width:260px"><strong style="color:${color}">${esc(item.label)}${item.progress != null ? ' ' + Number(item.progress) + '%' : ''}</strong>
+  const unified = item.unifiedState || (item.state === 'complete' ? 'complete' : ['failed','blocked'].includes(item.state) ? 'failed' : 'processing');
+  const color = unified === 'complete' ? '#16845b' : unified === 'failed' ? '#c13343' : unified === 'paused' ? '#9a6700' : '#2563eb';
+  return `<div style="min-width:160px;max-width:260px"><strong style="color:${color}">${esc(item.label)}</strong>
+    ${replayTimeline(item, expanded)}
+    ${replayRobotCell(item.robot, note.id)}
+    ${item.phase ? `<div style="color:${unified === 'waiting' ? '#64748b' : '#2563eb'};font-size:12px;white-space:normal">${esc(item.phase)}</div>` : ''}
     ${item.error ? `<div style="color:#c13343;font-size:12px;white-space:normal">${esc(item.error)}</div>` : ''}
     ${item.notice ? `<div style="font-size:12px;white-space:normal">${esc(item.notice)}</div>` : ''}
+    ${item.manualSource ? '<div style="font-size:12px;color:#64748b">已由管理员补充回放源</div>' : ''}
     ${item.updatedAt ? `<div style="font-size:12px;color:#64748b">更新：${new Date(item.updatedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})}</div>` : ''}
     ${item.nextAttemptAt ? `<div style="font-size:12px;color:#64748b">下次尝试：${new Date(item.nextAttemptAt).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})}</div>` : ''}
-    ${item.canRetry ? `<button class="btn-sm" data-replay-retry="${esc(note.id)}" onclick="retryCourseReplay(this)">处理 / 重试</button>` : ''}</div>`;
+    ${item.paused
+      ? `<button class="btn-sm" style="margin-right:8px;color:#9a6700" data-replay-pause="${esc(note.id)}" onclick="setCourseReplayPaused(this,false)">恢复处理</button>`
+      : item.canPause
+        ? `<button class="btn-sm" style="margin-right:8px;color:#c13343" data-replay-pause="${esc(note.id)}" onclick="setCourseReplayPaused(this,true)">停止处理</button>`
+        : ''}
+    ${item.canRetry ? `<button class="btn-sm" data-replay-retry="${esc(note.id)}" onclick="retryCourseReplay(this)">处理 / 重试</button>` : ''}
+    ${item.canReset ? `<button class="btn-sm" style="margin-left:8px;color:#c13343" data-replay-reset="${esc(note.id)}" onclick="resetCourseReplay(this)">重置</button>` : ''}
+    ${item.canAddSource ? `<button class="btn-sm" style="margin-left:8px" data-replay-source="${esc(note.id)}" onclick="supplementCourseSource(this)">补充回放源</button>` : ''}</div>`;
 }
 async function refreshReplayStatus() {
   clearTimeout(_replayPollTimer);
-  if (!document.getElementById('replayAutoButton')) return;
+  const page = adminPage;
+  if (page?.name !== 'notes' || !document.getElementById('replayAutoButton')) return;
   try {
-    _replayStatus = await api('/api/admin/live-replay/status');
+    const result = await api('/api/admin/live-replay/status', { signal: page.controller.signal });
+    if (page !== adminPage) return;
+    _replayStatus = result;
     const button = document.getElementById('replayAutoButton');
     if (!button) return;
-    button.textContent = _replayStatus.enabled ? '暂停自动回放处理' : '开启自动回放处理';
+    button.textContent = _replayStatus.enabled ? '暂停自动入队' : '开启自动入队';
+    const info = document.getElementById('replaySyncInfo');
+    if (info) {
+      const sync = _replayStatus.sourceSync;
+      info.textContent = _replayStatus.reviewPaused ? '过审模式已开启，直播课自动同步和回放队列已暂停。' : !sync ? '服务端仍是旧版，请部署完整回放控制包' :
+        `${_replayStatus.version} · 课表同步：${sync.enabled ? '开启（' + sync.startTime + '—' + sync.endTime + '，每30分钟）' : '关闭'} · 开课满1小时后，每3分钟检查待回放课程；发现即入队，优先朱胜国、杨光松${_replayStatus.enabled && !_replayStatus.autoWindowOpen ? '（当前暂停新自动任务）' : ''} · 最近成功：${sync.state?.lastSuccessAt ? new Date(sync.state.lastSuccessAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}) : '暂无'} · 最近返回 ${sync.state?.result?.total ?? '—'} 节${sync.state?.status === 'failed' ? ' · 同步失败：' + (sync.state.error || '请检查源站') : ''}`;
+    }
     document.querySelectorAll('[data-replay-note]').forEach(cell => {
       const note = _notes.find(n => n.id === cell.dataset.replayNote);
-      if (note) cell.innerHTML = replayCell(note);
+      if (note) cell.innerHTML = replayCell(note, !!cell.querySelector('.replay-timeline[open]'));
     });
   } catch (_) {
+    if (page !== adminPage) return;
     document.querySelectorAll('[data-replay-note]').forEach(cell => {
       if (_notes.find(n => n.id === cell.dataset.replayNote && (n.type === 'live' || n.category === '直播课'))) cell.textContent = '状态读取失败，请确认服务端已部署';
     });
@@ -522,26 +670,59 @@ async function toggleReplayAuto(button) {
   catch (e) { showAdminToast(e.message, 'error'); }
   finally { button.disabled = false; }
 }
+async function setCourseReplayPaused(button, paused) {
+  button.disabled = true;
+  try {
+    const result = await api('/api/admin/live-replay/' + encodeURIComponent(button.dataset.replayPause) + '/pause', {
+      method: 'POST',
+      body: JSON.stringify({ paused }),
+    });
+    showAdminToast(result.paused ? '本节处理已暂停' : '本节处理已恢复');
+    await refreshReplayStatus();
+  } catch (e) {
+    showAdminToast(e.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
 async function retryCourseReplay(button) {
-  if (!confirm('将下载此课程并上传夸克生成分享链接。确认具有下载和分享授权并开始处理？')) return;
+  if (!confirm('继续处理此课程：复用已合并视频及已保存的上传分片。旧任务无分片记录或会话失效时需单独重置，不会自动从头重传。确认具有下载和分享授权并继续？')) return;
   button.disabled = true;
   try { await api('/api/admin/live-replay/' + encodeURIComponent(button.dataset.replayRetry) + '/retry', { method: 'POST', body: '{}' }); await refreshReplayStatus(); }
   catch (e) { showAdminToast(e.message, 'error'); button.disabled = false; }
 }
 
-function toggleNoteFlag(id, field, checked) {
-  const label = field === 'visible' ? '显示状态' : '免费状态';
-  api('/api/admin/notes/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ [field]: checked === true }) })
-    .then((updated) => {
-      const note = _notes.find((item) => item.id === id);
-      if (note) note[field] = updated[field];
-      showAdminToast(`${label}已更新`);
-      drawNotes();
-    })
-    .catch((error) => {
-      showAdminToast(error.message || `${label}更新失败`, 'error');
-      renderNotes();
+async function resetCourseReplay(button) {
+  if (!confirm('重置这节课的失败阶段？上传阶段会先核对网盘，若没有完整视频，将备份并清除旧上传会话，下次从头上传现有 MP4。不会删除本地 MP4、网盘视频或笔记链接。正在运行或已回填的任务不可重置。')) return;
+  button.disabled = true;
+  try {
+    await api('/api/admin/live-replay/' + encodeURIComponent(button.dataset.replayReset) + '/reset', { method: 'POST', body: JSON.stringify({ confirmed: true }) });
+    await refreshReplayStatus();
+  } catch (e) { showAdminToast(e.message, 'error'); button.disabled = false; }
+}
+async function supplementCourseSource(button) {
+  const note = _notes.find(n => n.id === button.dataset.replaySource);
+  if (!note) return;
+  const url = prompt('为这节课补充回放源：\n' + note.title + '\n\n填写课程源站的完整 /livetable/play?rid=... 或 /livetable/play?room=... 地址');
+  if (!url || !url.trim()) return;
+  if (!confirm('确认这个地址属于《' + note.title + '》的已结束回放，并具有下载及分享授权？\n\n保存后可进入自动队列，也可点击处理／重试。只有夸克链接回填后，用户端才显示可回放。')) return;
+  button.disabled = true;
+  try {
+    await api('/api/admin/live-replay/' + encodeURIComponent(note.id) + '/source', {method:'POST', body:JSON.stringify({url:url.trim(), confirmed:true})});
+    await refreshReplayStatus();
+  } catch(e) { showAdminToast(e.message, 'error'); button.disabled = false; }
+}
+
+function toggleNoteFlag(id, field, input) {
+  const visibility = field === 'visible';
+  return saveSwitch(input, visibility ? '显示' : '免费', visibility ? '隐藏' : '收费', async enabled => {
+    const updated = await api('/api/admin/notes/' + encodeURIComponent(id), {
+      method: 'PUT', body: JSON.stringify({ [field]: enabled }),
     });
+    const note = _notes.find(item => item.id === id);
+    if (note) note[field] = updated[field];
+    return updated[field];
+  });
 }
 
 let _modalImages = [];
@@ -549,7 +730,7 @@ let _editingLiveCourse = false;
 function syncLiveCourses(button) {
   button.disabled = true;
   api('/api/admin/livetable/sync', { method: 'POST', body: '{}' })
-    .then(result => { showAdminToast(`课程同步完成：新增${result.created}，更新${result.updated}，跳过${result.skipped}`); renderNotes(); })
+    .then(result => { showAdminToast(result.paused ? '过审模式已暂停直播课同步' : `课程同步完成：新增${result.created}，更新${result.updated}，跳过${result.skipped}`); renderNotes(); })
     .catch(error => { showAdminToast(error.message || '课程同步失败', 'error'); button.disabled = false; });
 }
 function editNote(id) {
@@ -567,6 +748,7 @@ function editNote(id) {
   _modalImages = (n.images || []).slice();
   openModal(`${id ? '编辑' : '新增'}内容`, `
     <div class="field"><label>标题</label><input id="f_title" value="${esc(n.title)}" /></div>
+    <div class="field"><label>话题</label><input id="f_tags" value="${esc((n.tags || []).join('、'))}" placeholder="用逗号、顿号或换行分隔，例如：复盘、人工智能、直播课" /><div class="hint">话题会显示在笔记详情底部，最多保存20个。</div></div>
     <div class="field"><label>正文</label><textarea id="f_content">${esc(n.content)}</textarea></div>
     <div class="field"><label>作者</label><select id="f_author">${userOpts}</select></div>
     <div class="field"><label>笔记类型</label><select id="f_category" onchange="syncResourceField()">${categoryOpts}</select></div>
@@ -600,6 +782,7 @@ function editNote(id) {
     const body = {
       title: document.getElementById('f_title').value,
       content: document.getElementById('f_content').value,
+      tags: document.getElementById('f_tags').value.split(/[\n,，、]/).map(s=>s.trim().replace(/^#/,'')).filter(Boolean),
       authorId: document.getElementById('f_author').value,
       type,
       category,
@@ -726,7 +909,7 @@ function fmtDateInput(ts) { if (!ts) return ''; const d = new Date(ts); const p 
 let _userKeyword = '';
 let _userPage = 1;
 function renderUsers() {
-  api('/api/admin/users').then((users) => {
+  return loadAdminView('users', read => read('/api/admin/users'), (users) => {
     _users = users;
     // 保留当前分页和搜索条件，权限操作后不跳回第一页。
     drawUsers();
@@ -756,25 +939,31 @@ function drawUsers() {
   const start = (_userPage - 1) * PAGE_SIZE;
   const pageItems = all.slice(start, start + PAGE_SIZE);
   const rows = pageItems.map((u, i) => {
-    const goldActive = Number(u.goldExpire) > Date.now();
+    const courseActive = Number(u.serviceExpire) > Date.now() || u.courseAccessPermanent === true || Number(u.courseExpire) > Date.now();
+    const courseStatus = Number(u.serviceExpire) > Date.now() ? `<span class="tag vip">服务包包含课程 · 至 ${fmtDate(u.serviceExpire)}</span>` : u.courseAccessPermanent === true ? '<span class="tag vip">课程会员 · 永久</span>'
+      : courseActive ? `<span class="tag vip">课程会员 · 至 ${fmtDate(u.courseExpire)}</span>`
+      : `<span class="tag">${u.courseExpire ? '已过期' : '未开通'}</span>`;
     const serviceActive = Number(u.serviceExpire) > Date.now();
     const darkFundActive = u.darkFundEnabled === true;
     const closeMonthlyActive = Number(u.darkFundCloseExpire) > Date.now();
     const closePeriod = (u.darkFundClosePeriods || []).find(p => Number(p.until) > Date.now());
     const closeDailyLimit = closePeriod ? closePeriod.dailyLimit : u.darkFundCloseDailyLimit;
     const decisionPioneerActive = u.decisionPioneerEnabled === true;
-    const goldStatus = goldActive
-      ? `<span class="tag vip">金手指卡 · 至 ${fmtDate(u.goldExpire)}</span>`
-      : (u.goldExpire ? '<span class="tag">已过期</span>' : '<span class="tag">未开通</span>');
+    const trialDarkFundRemaining = Math.max(0, Number(u.darkFundTrialRemaining) || 0);
+    const permanentDarkFundRemaining = Math.max(0, Number(u.darkFundManualRemaining) || 0) + trialDarkFundRemaining;
+    const permanentDarkFundText = trialDarkFundRemaining
+      ? `永久 ${permanentDarkFundRemaining} · 新用户 ${trialDarkFundRemaining}`
+      : `永久 ${permanentDarkFundRemaining}`;
+    const goldStatus = '<span class="tag">金手指免费开放 · 观看广告使用</span>';
     const serviceName = u.servicePlan === 'service_year' ? '服务包年卡' : (u.servicePlan === 'service_custom' ? '服务包' : '服务包月卡');
     const serviceStatus = serviceActive
       ? `<span class="tag vip">${serviceName} · 至 ${fmtDate(u.serviceExpire)}</span>`
       : (u.serviceExpire ? '<span class="tag">已过期</span>' : '<span class="tag">未开通</span>');
-    const closeDarkFundStatus = darkFundActive
-      ? `<span class="tag vip">普通查询已开通 · 剩余 ${Math.max(0, Number(u.darkFundRemaining) || 0)} 次</span><div class="hint">服务包 ${Math.max(0, Number(u.darkFundServiceRemaining) || 0)} · 永久 ${Math.max(0, Number(u.darkFundManualRemaining) || 0)}</div>`
+    const closeDarkFundStatus = serviceActive ? '<span class="tag vip">服务包 · 普通/决策查询不限次 · 免激励广告</span>' : darkFundActive
+      ? `<span class="tag vip">普通查询已开通 · 剩余 ${Math.max(0, Number(u.darkFundRemaining) || 0)} 次</span><div class="hint">服务包 ${Math.max(0, Number(u.darkFundServiceRemaining) || 0)} · ${permanentDarkFundText}</div>`
       : '<span class="tag">普通查询未开通</span>';
     const monthlyStatus = closeMonthlyActive
-      ? `<div class="tag vip">普通查询 · ${closeDailyLimit === 0 ? '不限次' : '每日49次'} · 至 ${fmtDate(u.darkFundCloseExpire)}</div>`
+      ? `<div class="tag vip">普通查询 · ${closeDailyLimit === 0 ? '不限次' : '每日99次'} · 至 ${fmtDate(u.darkFundCloseExpire)}</div>`
       : (u.darkFundCloseExpire ? '<div class="hint">普通查询包月已过期</div>' : '');
     const darkFundStatus = `${closeDarkFundStatus}${monthlyStatus}<div style="margin-top:6px">${decisionPioneerActive ? '<span class="tag vip">决策查询已开通</span>' : '<span class="tag">决策查询未开通</span>'}</div>`;
     return `
@@ -790,11 +979,13 @@ function drawUsers() {
         <td>${u.official ? '<span class="tag course">官方账号</span>' : '<span class="tag">普通用户</span>'}</td>
         <td><input class="user-remark-input" maxlength="200" value="${esc(u.remark || '')}" data-original="${esc(u.remark || '')}" placeholder="输入备注" onkeydown="if(event.key==='Enter')this.blur()" onblur='saveUserRemark("${u.id}",this)' /></td>
         <td>${goldStatus}</td>
+        <td>${courseStatus}</td>
         <td>${serviceStatus}</td>
         <td>${darkFundStatus}</td>
         <td>
-          <button class="btn-sm" onclick='setGold("${u.id}","${goldActive ? 'set' : 'open'}")'>${goldActive ? '调整金手指有效期' : '开通金手指卡'}</button>
-          <button class="btn-sm del" ${goldActive ? '' : 'disabled'} onclick='setGold("${u.id}","cancel")'>取消金手指卡</button>
+          <button class="btn-sm" ${u.courseAccessPermanent ? 'disabled' : ''} onclick='setCourseMember("${u.id}","open",30,this)'>${courseActive ? '续期' : '开通'}课程会员一个月</button>
+          <button class="btn-sm" ${u.courseAccessPermanent ? 'disabled' : ''} onclick='setCourseMember("${u.id}","open",365,this)'>${courseActive ? '续期' : '开通'}课程会员一年</button>
+          <button class="btn-sm del" ${courseActive ? '' : 'disabled'} onclick='setCourseMember("${u.id}","cancel",0,this)'>关闭课程会员</button>
           <button class="btn-sm" onclick='setServiceExpire("${u.id}")'>设置服务包</button>
           <button class="btn-sm del" ${serviceActive ? '' : 'disabled'} onclick='cancelService("${u.id}")'>取消服务包</button>
           <button class="btn-sm" ${darkFundActive ? 'disabled' : ''} onclick='setDarkFunds("${u.id}","open")'>开通暗盘资金</button>
@@ -818,7 +1009,7 @@ function drawUsers() {
       </div>
       <button class="btn-primary" onclick="editUser()">+ 新增用户</button>
     </div>
-    <table><thead><tr><th>序号</th><th>昵称</th><th>手机号</th><th>注册信息</th><th>账号类型</th><th>备注</th><th>金手指卡</th><th>服务包</th><th>暗盘资金</th><th>操作</th></tr></thead>
+    <table><thead><tr><th>序号</th><th>昵称</th><th>手机号</th><th>注册信息</th><th>账号类型</th><th>备注</th><th>金手指卡</th><th>课程会员</th><th>服务包</th><th>暗盘资金</th><th>操作</th></tr></thead>
     <tbody>${rows}</tbody></table>
     ${pagerHtml(_userPage, pages, total, 'gotoUserPage')}`;
 }
@@ -860,34 +1051,22 @@ function saveUserPhone(id, input) {
     .finally(() => { input.disabled = false; });
 }
 
-function goldPresetDate(days) {
-  return new Date(Date.now() + (Number(days) * 24 + 8) * 3600000).toISOString().slice(0, 10);
+const courseMemberPending = new Set();
+async function setCourseMember(id, action, days, button) {
+  if (courseMemberPending.has(id)) return;
+  const message = action === 'cancel' ? '确定关闭该用户的课程会员？其他服务权益不受影响。'
+    : `确定为该用户开通或续期课程会员${days === 365 ? '一年（365天）' : '一个月（30天）'}？`;
+  if (!confirm(message)) return;
+  courseMemberPending.add(id);
+  if (button) button.disabled = true;
+  try {
+    await api('/api/admin/users/' + encodeURIComponent(id) + '/course', {method:'PUT',body:JSON.stringify({action,days})});
+    showAdminToast(action === 'cancel' ? '课程会员已关闭' : '课程会员已开通');
+    await renderUsers();
+  } catch (error) { showAdminToast(error.message || '操作失败', 'error'); }
+  finally { courseMemberPending.delete(id); if (button) button.disabled = false; }
 }
-function selectGoldDuration(days) {
-  document.getElementById('goldExpireDate').value = goldPresetDate(days);
-}
-function clearGoldDurationPreset() {
-  document.querySelectorAll('input[name="goldDuration"]').forEach((input) => { input.checked = false; });
-}
-function setGold(id, action) {
-  if (action === 'cancel') {
-    if (!confirm('确定取消该用户的金手指卡吗？')) return;
-    return api('/api/admin/users/' + id + '/gold', { method: 'PUT', body: JSON.stringify({ action }) })
-      .then(() => { showAdminToast('金手指已取消'); renderUsers(); })
-      .catch((error) => showAdminToast(error.message || '操作失败', 'error'));
-  }
-  openModal(action === 'set' ? '调整金手指有效期' : '开通金手指卡', `
-    <div class="toolbar" style="display:flex;gap:16px;flex-wrap:wrap">${[[30,'一个月'],[90,'三个月'],[180,'半年'],[360,'1年']].map(([days,label]) => `<label><input type="radio" name="goldDuration" value="${days}" ${days === 360 ? 'checked' : ''} onchange="selectGoldDuration(${days})" /> ${label}</label>`).join('')}</div>
-    <div class="field"><label>金手指有效至</label><input id="goldExpireDate" type="date" min="${goldPresetDate(0)}" max="${goldPresetDate(3650)}" value="${goldPresetDate(360)}" onchange="clearGoldDurationPreset()" /></div>
-    <div class="hint">快捷期限为30 / 90 / 180 / 360天，也可通过日期组件自选到期日。所选日期北京时间23:59:59到期。调整有效期将覆盖原到期时间，不会重复赠送暗盘次数。</div>
-  `, () => {
-    const expireDate = document.getElementById('goldExpireDate').value;
-    if (!expireDate) return showAdminToast('请选择到期日期', 'error');
-    api('/api/admin/users/' + id + '/gold', { method: 'PUT', body: JSON.stringify({ action, expireDate }) })
-      .then(() => { closeModal(); showAdminToast('金手指有效期已保存'); renderUsers(); })
-      .catch((error) => showAdminToast(error.message || '操作失败', 'error'));
-  });
-}
+
 function setServiceExpire(id) {
   const user = _users.find((item) => item.id === id);
   if (!user) return;
@@ -903,7 +1082,7 @@ function setServiceExpire(id) {
       <option value="service_custom" ${!['service_month', 'service_year'].includes(user.servicePlan) ? 'selected' : ''}>自定义服务包</option>
     </select></div>
     <div class="field"><label>服务包有效至</label><input id="serviceExpireDate" type="date" min="${minDate}" value="${defaultDate}" /></div>
-    <div class="hint">所选日期当天23:59:59到期。服务包暗盘次数自开通起每连续30天重置为15次，不结转；服务包失效时剩余赠送次数作废。只有服务包年卡免金手指激励广告。</div>
+    <div class="hint">所选日期当天23:59:59到期。所有有效服务包开放全部功能、暗盘查询不限次、免全部激励广告；到期后自动恢复其他仍有效的独立权益。</div>
   `, () => {
     const expireDate = document.getElementById('serviceExpireDate').value;
     const plan = document.getElementById('servicePlan').value;
@@ -929,7 +1108,7 @@ function setDarkFunds(id, action) {
 function setDarkFundMonthly(id, action, button) {
   const label = action === 'cancel' ? '取消普通查询包月（保留剩余查询次数）'
     : action === 'unlock' ? '解除今日普通查询49次限制（仅限今日，北京时间次日零点恢复限额）'
-    : action === 'renew' ? '从当前到期时间续期30天，普通查询每日49次' : '开通30天普通查询每日49次权限';
+    : action === 'renew' ? '从当前到期时间续期30天，普通查询每日99次' : '开通30天普通查询每日99次权限';
   if (!confirm(`确定为该用户${label}吗？此操作不会扣款，不包含决策查询。`)) return;
   button.disabled = true;
   api('/api/admin/users/' + encodeURIComponent(id) + '/dark-funds/monthly', { method: 'PUT', body: JSON.stringify({ action }) })
@@ -949,7 +1128,7 @@ function setDarkFundQuota(id) {
   openModal('设置暗盘资金查询次数', `
     <div class="field"><label>用户</label><input value="${esc(user.name)}（${esc(user.id)}）" disabled /></div>
     <div class="field"><label>后台永久次数</label><input id="darkFundQuota" type="number" min="0" max="100000" step="1" value="${Math.max(0, Number(user.darkFundManualRemaining) || 0)}" /></div>
-    <div class="hint">这里设置的是永久次数；服务包每月15次单独计算并优先使用。</div>
+    <div class="hint">这里设置的是永久次数；有效服务包查询不限次，不消耗这些次数。</div>
   `, () => {
     const value = Number(document.getElementById('darkFundQuota').value);
     if (!Number.isInteger(value) || value < 0 || value > 100000) return showAdminToast('请输入0到100000之间的整数', 'error');
@@ -960,19 +1139,25 @@ function setDarkFundQuota(id) {
 }
 function editUser(id) {
   const u = id ? _users.find((x) => x.id === id) : {};
+  _userAvatarDraft = String(u.avatar || '');
   openModal(`${id ? '编辑' : '新增'}用户`, `
     <div class="field"><label>昵称</label><input id="u_name" value="${esc(u.name)}" /></div>
+    <div class="field"><label>头像</label><div class="avatar-picker">
+      <img id="u_avatar_preview" class="avatar-preview" src="${esc(_userAvatarDraft)}" />
+      <label class="avatar-upload-btn">上传头像<input type="file" accept="image/*" style="display:none" onchange="onPickUserAvatar(event)" /></label>
+    </div></div>
     <div class="field"><label>手机号</label><input id="u_phone" inputmode="numeric" maxlength="11" value="${esc(u.phone || '')}" ${id ? 'disabled' : ''} placeholder="请输入11位手机号" /></div>
     ${id ? `<button type="button" class="btn-primary" onclick="resetUserTemporaryPassword('${id}',this)">${u.webPasswordSet ? '重置' : '生成'}临时密码</button><div id="temporaryPasswordResult"></div>` : '<div class="hint">点击保存后，后台自动生成临时密码，首次登录必须修改。</div>'}
     <div class="field"><label>简介</label><input id="u_desc" value="${esc(u.desc)}" /></div>
     <div class="field"><label>账号类型</label><select id="u_official">
-      <option value="false" ${u.official ? '' : 'selected'}>普通用户（不可发布笔记）</option>
+      <option value="false" ${u.official ? '' : 'selected'}>普通用户</option>
       <option value="true" ${u.official ? 'selected' : ''}>官方账号（可作为笔记作者）</option>
     </select></div>
     <div class="hint">金手指卡和暗盘资金权限请使用列表中的对应操作按钮</div>
   `, () => {
     const body = {
       name: document.getElementById('u_name').value,
+      avatar: _userAvatarDraft,
       desc: document.getElementById('u_desc').value,
       official: document.getElementById('u_official').value === 'true',
     };
@@ -984,6 +1169,21 @@ function editUser(id) {
       if (result.temporaryPassword) openModal('用户已创建，请保存临时密码', temporaryPasswordHtml(result.temporaryPassword), closeModal);
     }).catch((error) => showAdminToast(error.message, 'error'));
   });
+}
+
+let _userAvatarDraft = '';
+async function onPickUserAvatar(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  try {
+    _userAvatarDraft = await uploadAdminImage(file);
+    const preview = document.getElementById('u_avatar_preview');
+    if (preview) preview.src = _userAvatarDraft;
+  } catch (error) {
+    showAdminToast(error.message || '头像上传失败', 'error');
+  } finally {
+    event.target.value = '';
+  }
 }
 
 function temporaryPasswordHtml(password) {
@@ -1013,7 +1213,6 @@ function refreshAdminBadges() {
   if (!token) return;
   api('/api/admin/notifications/summary').then((summary) => {
     setBadge('anomalyBadge', summary.pointAnomalies);
-    setBadge('withdrawBadge', Number(summary.pendingWithdrawals) + Number(summary.approvedWithdrawals));
   }).catch(() => {});
 }
 
@@ -1022,7 +1221,7 @@ let _darkFundOrders = [];
 let _darkFundOrderPage = 1;
 
 function renderDarkFundOrders() {
-  api('/api/admin/dark-fund-orders').then((orders) => {
+  return loadAdminView('darkFundOrders', read => read('/api/admin/dark-fund-orders'), (orders) => {
     _darkFundOrders = orders || [];
     _darkFundOrderPage = 1;
     drawDarkFundOrders();
@@ -1095,7 +1294,7 @@ let _paymentOrderKeyword = '';
 let _paymentOrderStatus = '';
 
 function renderPaymentOrders() {
-  api('/api/admin/payment-orders').then((orders) => {
+  return loadAdminView('paymentOrders', read => read('/api/admin/payment-orders'), (orders) => {
     _paymentOrders = orders || [];
     _paymentOrderPage = 1;
     drawPaymentOrders();
@@ -1161,7 +1360,7 @@ let _withdrawKeyword = '';
 let _withdrawPage = 1;
 
 function renderWithdrawals() {
-  api('/api/admin/withdrawals').then((list) => {
+  return loadAdminView('withdrawals', read => read('/api/admin/withdrawals'), (list) => {
     _withdrawals = list;
     _withdrawPage = 1;
     drawWithdrawals();
@@ -1217,7 +1416,7 @@ function drawWithdrawals() {
       <div class="card"><div class="n">${approved}</div><div class="l">待人工打款</div></div>
       <div class="card"><div class="n">${_withdrawals.filter((item) => item.status === 'PAID').length}</div><div class="l">已完成打款</div></div>
     </div>
-    <div class="toolbar"><div class="search-box"><input id="withdrawSearch" class="search" placeholder="按申请号、用户或收款信息搜索" value="${esc(_withdrawKeyword)}" onkeydown="if(event.key==='Enter')doWithdrawSearch()" /><button class="btn-primary" onclick="doWithdrawSearch()">搜索</button></div><div class="hint">仅人工审核，不启用设备、IP或频次风控</div></div>
+    <div class="toolbar"><div class="search-box"><input id="withdrawSearch" class="search" placeholder="按申请号、用户或收款信息搜索" value="${esc(_withdrawKeyword)}" onkeydown="if(event.key==='Enter')doWithdrawSearch()" /><button class="btn-primary" onclick="doWithdrawSearch()">搜索</button></div><div class="hint">仅处理历史申请 · 已停止受理新提现</div><button class="btn-sm" onclick="switchView('points')">返回积分记录</button></div>
     <table><thead><tr><th>序号</th><th>申请单</th><th>用户</th><th>金额</th><th>收款信息</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows || '<tr><td colspan="7" style="text-align:center;color:#999;padding:40px">暂无提现申请</td></tr>'}</tbody></table>
     ${pagerHtml(_withdrawPage, pages, total, 'gotoWithdrawPage')}`;
 }
@@ -1236,7 +1435,7 @@ let _pointAnomalies = [];
 let _pointKeyword = '';
 
 function renderPointRecords() {
-  Promise.all([api('/api/admin/point-ledger'), api('/api/admin/point-anomalies')]).then(([ledger, anomalies]) => {
+  return loadAdminView('points', read => Promise.all([read('/api/admin/point-ledger'), read('/api/admin/point-anomalies')]), ([ledger, anomalies]) => {
     _pointLedger = ledger;
     _pointAnomalies = anomalies;
     drawPointRecords();
@@ -1255,7 +1454,7 @@ function drawPointRecords() {
   const ledgerRows = ledger.map((item, index) => `<tr><td>${index + 1}</td><td>${esc(item.user && item.user.name)}<div class="hint">${esc(item.user && item.user.id)}</div></td><td>${esc(item.title)}<div class="hint">${esc(item.type)} ${esc(item.relatedId || '')}</div></td><td style="color:${Number(item.delta) >= 0 ? '#168c4b' : '#ff2442'};font-weight:700">${Number(item.delta) >= 0 ? '+' : ''}${Number(item.delta) || 0}</td><td>${item.balanceAfter == null ? '—' : Number(item.balanceAfter)}</td><td>${fmtDate(item.time)}</td></tr>`).join('');
   const anomalyRows = _pointAnomalies.map((item, index) => `<tr><td>${index + 1}</td><td>${esc(item.user && item.user.name || '用户不存在')}<div class="hint">${esc(item.user && item.user.id || item.userId)}</div></td><td>${esc(item.message)}<div class="hint">${esc(item.type)}</div></td><td><code>${esc(JSON.stringify(item.details || {}))}</code></td><td>${fmtDate(item.createdAt)}</td><td>${item.status === 'RESOLVED' ? '<span class="tag paid">已处理</span>' : `<button class="btn-sm" onclick="resolvePointAnomaly('${item.id}')">标记已处理</button>`}</td></tr>`).join('');
   document.getElementById('content').innerHTML = `
-    <div class="toolbar"><div class="search-box"><input id="pointSearch" class="search" placeholder="按用户、类型或关联单号搜索流水" value="${esc(_pointKeyword)}" onkeydown="if(event.key==='Enter')doPointSearch()" /><button class="btn-primary" onclick="doPointSearch()">搜索</button></div><div class="hint">流水展示最近200条；异常仅供人工查看，不自动限制用户</div></div>
+    <div class="toolbar"><div class="search-box"><input id="pointSearch" class="search" placeholder="按用户、类型或关联单号搜索流水" value="${esc(_pointKeyword)}" onkeydown="if(event.key==='Enter')doPointSearch()" /><button class="btn-primary" onclick="doPointSearch()">搜索</button></div><div class="hint">流水展示最近200条；异常仅供人工查看，不自动限制用户</div><button class="btn-sm" onclick="switchView('withdrawals')">历史提现记录</button></div>
     <h3 style="margin:4px 0 14px">积分流水</h3>
     <table><thead><tr><th>序号</th><th>用户</th><th>事项</th><th>变动</th><th>变动后余额</th><th>时间</th></tr></thead><tbody>${ledgerRows || '<tr><td colspan="6" style="text-align:center;color:#999;padding:36px">暂无积分流水</td></tr>'}</tbody></table>
     <h3 style="margin:28px 0 14px">异常记录</h3>
@@ -1273,7 +1472,7 @@ let _operationLogs = [];
 let _logKeyword = '';
 
 function renderOperationLogs() {
-  api('/api/admin/operation-logs').then((logs) => {
+  return loadAdminView('logs', read => read('/api/admin/operation-logs'), (logs) => {
     _operationLogs = logs;
     drawOperationLogs();
   });
@@ -1305,6 +1504,10 @@ let _goldFingerPage = 1;
 let _goldFingerImportInitialized = false;
 let _goldFingerSyncStatus = null;
 let _goldFingerSyncing = false;
+let _goldFingerShareStatus = null;
+let _goldFingerSharing = false;
+let _goldFingerShareMessage = '';
+let _goldFingerShareMessageType = '';
 const GOLD_FINGER_PAGE_SIZE = 10;
 
 function chinaToday() {
@@ -1313,13 +1516,14 @@ function chinaToday() {
 
 function renderGoldFinger(page = _goldFingerPage) {
   _goldFingerPage = Math.max(1, Number(page) || 1);
-  Promise.all([
-    api(`/api/admin/gold-finger?page=${_goldFingerPage}&size=${GOLD_FINGER_PAGE_SIZE}`),
-    api('/api/admin/gold-finger-banners'),
-    api('/api/admin/notes'),
-    api('/api/admin/gold-finger/import-status'),
-    api('/api/admin/gold-finger/sync-status'),
-  ]).then(([recordPage, banners, notes, importStatus, syncStatus]) => {
+  return loadAdminView('goldFinger', read => Promise.all([
+    read(`/api/admin/gold-finger?page=${_goldFingerPage}&size=${GOLD_FINGER_PAGE_SIZE}`),
+    read('/api/admin/gold-finger-banners'),
+    read('/api/admin/notes'),
+    read('/api/admin/gold-finger/import-status'),
+    read('/api/admin/gold-finger/sync-status'),
+    read('/api/admin/gold-finger/share'),
+  ]), ([recordPage, banners, notes, importStatus, syncStatus, shareStatus]) => {
     const records = recordPage && recordPage.list ? recordPage.list : [];
     const pages = Math.max(1, Number(recordPage && recordPage.pages) || 1);
     const total = Number(recordPage && recordPage.total) || 0;
@@ -1329,10 +1533,11 @@ function renderGoldFinger(page = _goldFingerPage) {
     _goldFingerNotes = (notes || []).filter((note) => note.type === 'ad');
     _goldFingerImportInitialized = !!(importStatus && importStatus.initialized);
     _goldFingerSyncStatus = syncStatus || null;
+    _goldFingerShareStatus = shareStatus || null;
     const noteMap = {};
     _goldFingerNotes.forEach((note) => { noteMap[note.id] = note; });
     const bannerCards = _goldFingerBanners.map((item, index) => `<div class="banner-admin-card">
-      <img src="${esc(item.image)}" />
+      <img src="${esc(item.image)}" loading="lazy" decoding="async" fetchpriority="low" />
       <div class="banner-admin-info">
         <div class="banner-admin-title">跳转：${esc(noteMap[item.noteId] && noteMap[item.noteId].title || '笔记不存在')}</div>
         <div class="banner-admin-actions">
@@ -1363,6 +1568,20 @@ function renderGoldFinger(page = _goldFingerPage) {
     const resultText = syncState.lastSuccessAt
       ? `${syncResult.latestDate || '—'} · 新增${Number(syncResult.created) || 0} / 更新${Number(syncResult.updated) || 0} / 保留${Number(syncResult.skipped) || 0}`
       : '尚无成功记录';
+
+    const shareDelivery = _goldFingerShareStatus && _goldFingerShareStatus.delivery || {};
+    const shareState = shareDelivery.state || 'pending';
+    const shareStatusText = shareState === 'sent' ? '已发送'
+      : shareState === 'failed' ? '发送失败'
+        : shareState === 'disabled' ? '未配置机器人' : '等待补发';
+    const channelItem = (key, label) => {
+      const item = shareDelivery.channels && shareDelivery.channels[key] || {};
+      const text = item.state === 'sent' ? '已发送' : item.state === 'failed' ? `失败${item.error ? `：${item.error}` : ''}` : item.state === 'disabled' ? '未配置' : '未发送';
+      return `<div class="gold-sync-item"><div class="label">${label}</div><div class="value">${esc(text)}</div></div>`;
+    };
+    const shareMessage = _goldFingerShareMessage
+      ? `<div id="goldShareSendResult" class="gold-share-send-result ${esc(_goldFingerShareMessageType || 'pending')}">${esc(_goldFingerShareMessage)}</div>`
+      : '<div id="goldShareSendResult" class="gold-share-send-result pending" style="display:none"></div>';
     document.getElementById('content').innerHTML = `
       <div class="card gold-sync-card ${syncStatusClass}">
         <div class="toolbar"><div><h3>自动更新状态</h3><div class="hint">服务器按北京时间交易日 ${esc((_goldFingerSyncStatus && _goldFingerSyncStatus.schedule || ['10:00','14:00','16:00']).join('、'))} 自动抓取；强制更新不受交易日和时间限制。</div></div><button id="goldForceSyncButton" class="btn-primary" onclick="forceGoldFingerSync()" ${syncRunning ? 'disabled' : ''}>${syncRunning ? '正在更新…' : '强制更新'}</button></div>
@@ -1373,6 +1592,18 @@ function renderGoldFinger(page = _goldFingerPage) {
           <div class="gold-sync-item"><div class="label">最近结果</div><div class="value">${esc(resultText)}</div></div>
         </div>
         ${syncState.error ? `<div class="gold-sync-error">失败原因：${esc(syncState.error)}</div>` : ''}
+      </div>
+      <div class="card gold-sync-card ${shareState === 'sent' ? 'success' : (shareState === 'failed' ? 'failed' : '')}" style="margin-bottom:20px">
+        <div class="toolbar"><div><h3>金手指分享机器人</h3><div class="hint">15:00 最后一次同步后自动发送；发送成功或失败后都可从这里再次补发。</div></div><div class="gold-form-actions"><button class="btn-sm" onclick="previewGoldShareFromAdmin()" ${_goldFingerShareStatus && _goldFingerShareStatus.imageUrl ? '' : 'disabled'}>查看分享图</button><button id="goldShareResendButton" class="btn-primary" onclick="resendGoldShareFromAdmin()" ${_goldFingerSharing ? 'disabled' : ''}>${_goldFingerSharing ? '发送中…' : '补发到机器人'}</button></div></div>
+        <div class="gold-sync-grid">
+          <div class="gold-sync-item"><div class="label">分享日期</div><div class="value">${esc(_goldFingerShareStatus && _goldFingerShareStatus.date || '—')}</div></div>
+          <div class="gold-sync-item"><div class="label">发送状态</div><div class="value"><span class="tag ${shareState === 'sent' ? 'paid' : (shareState === 'failed' ? 'rejected' : 'pending')}">${esc(shareStatusText)}</span></div></div>
+          <div class="gold-sync-item"><div class="label">最近发送</div><div class="value">${shareDelivery.updatedAt ? fmtDate(shareDelivery.updatedAt) : '—'}</div></div>
+          ${channelItem('dingTalk', '钉钉机器人')}
+          ${channelItem('feishu', '飞书机器人')}
+        </div>
+        ${shareDelivery.error ? `<div class="gold-sync-error">发送原因：${esc(shareDelivery.error)}</div>` : ''}
+        ${shareMessage}
       </div>
       <div class="card" style="margin-bottom:20px">
         <div class="toolbar"><div><h3>注入 JSON 数据</h3><div class="hint">${_goldFingerImportInitialized ? '增量模式：历史已有日期不覆盖，数组最后一项可更新。' : '首次初始化模式：本次会覆盖这批日期的已有数据，完成后自动转为增量模式。'} 支持直接数组或 { "list": [...] } 格式；阳/阴谱自动取整且保持合计100；“-”会继承前一个交易日的金/银手指。</div></div></div>
@@ -1385,8 +1616,9 @@ function renderGoldFinger(page = _goldFingerPage) {
       </div>
       <div class="toolbar"><h3>历史记录</h3><div class="hint">共${total}条；点击“编辑”在弹窗中维护既有日期，新增数据请使用 JSON 注入</div></div>
       <table><thead><tr><th>序号</th><th>日期</th><th>阳谱 / 阴谱</th><th>金银手指</th><th>趋势</th><th>水位</th><th>更新时间</th><th>操作</th></tr></thead><tbody>${rows || '<tr><td colspan="8" style="text-align:center;color:#999;padding:40px">暂无金手指数据</td></tr>'}</tbody></table>`;
-    document.getElementById('content').innerHTML += pagerHtml(_goldFingerPage, pages, total, 'gotoGoldFingerPage');
-  }).catch((error) => alert(error.message));
+    document.getElementById('content').insertAdjacentHTML('beforeend', pagerHtml(_goldFingerPage, pages, total, 'gotoGoldFingerPage'));
+
+  });
 }
 
 function gotoGoldFingerPage(page) { renderGoldFinger(page); }
@@ -1407,6 +1639,64 @@ function forceGoldFingerSync() {
       renderGoldFinger();
     })
     .finally(() => { _goldFingerSyncing = false; });
+}
+
+function previewGoldShareFromAdmin() {
+  const image = _goldFingerShareStatus && _goldFingerShareStatus.imageUrl;
+  if (!image) return showAdminToast('分享图尚未生成', 'error');
+  window.open(image, '_blank', 'noopener');
+}
+
+function resendGoldShareFromAdmin() {
+  if (_goldFingerSharing) return;
+  _goldFingerSharing = true;
+  _goldFingerShareMessage = '正在生成分享图并发送，请稍候…';
+  _goldFingerShareMessageType = 'pending';
+  const button = document.getElementById('goldShareResendButton');
+  const resultBox = document.getElementById('goldShareSendResult');
+  if (button) { button.disabled = true; button.textContent = '发送中…'; }
+  if (resultBox) {
+    resultBox.style.display = 'block';
+    resultBox.className = 'gold-share-send-result pending';
+    resultBox.textContent = _goldFingerShareMessage;
+  }
+  api('/api/admin/gold-finger/share/resend', { method: 'POST', body: '{}' })
+    .then((result) => {
+      const state = result && result.delivery && result.delivery.state;
+      const success = state === 'sent';
+      _goldFingerShareStatus = result;
+      _goldFingerShareMessage = success
+        ? '发送成功：钉钉、飞书已收到金手指分享图'
+        : (state === 'disabled' ? '发送失败：尚未配置机器人' : `发送失败：${result?.delivery?.error || '机器人未确认发送成功'}`);
+      _goldFingerShareMessageType = success ? 'success' : 'error';
+      showAdminToast(_goldFingerShareMessage, success ? 'success' : 'error');
+      const box = document.getElementById('goldShareSendResult');
+      if (box) {
+        box.style.display = 'block';
+        box.className = `gold-share-send-result ${_goldFingerShareMessageType}`;
+        box.textContent = _goldFingerShareMessage;
+      }
+      renderGoldFinger().catch(() => {});
+    })
+    .catch((error) => {
+      _goldFingerShareMessage = `发送失败：${error.message || '接口请求失败'}`;
+      _goldFingerShareMessageType = 'error';
+      showAdminToast(_goldFingerShareMessage, 'error');
+      const box = document.getElementById('goldShareSendResult');
+      if (box) {
+        box.style.display = 'block';
+        box.className = 'gold-share-send-result error';
+        box.textContent = _goldFingerShareMessage;
+      }
+    })
+    .finally(() => {
+      _goldFingerSharing = false;
+      const currentButton = document.getElementById('goldShareResendButton');
+      if (currentButton) {
+        currentButton.disabled = false;
+        currentButton.textContent = '补发到机器人';
+      }
+    });
 }
 
 function saveGoldBanners(banners) {
@@ -1517,7 +1807,7 @@ function deleteGoldFinger(date) {
 
 // 分类
 function renderCategories() {
-  Promise.all([api('/api/admin/categories'), api('/api/admin/notes')]).then(([cats, notes]) => {
+  return loadAdminView('categories', read => Promise.all([read('/api/admin/categories'), read('/api/admin/notes')]), ([cats, notes]) => {
     _categories = cats;
     const items = cats.map((cat) => {
       const fixed = BASE_CATEGORIES.includes(cat);
@@ -1561,8 +1851,11 @@ function deleteCategory(name) {
 }
 
 // 功能设置
-function renderSettings() {
-  Promise.all([api('/api/admin/settings'), api('/api/admin/notes'), api('/api/admin/dark-fund-ranking')]).then(([settings, notes, rankingData]) => {
+async function renderSettings() {
+  return loadAdminView('settings', async read => {
+    await Promise.all(switchWrites);
+    return Promise.all([read('/api/admin/settings'), read('/api/admin/notes'), read('/api/admin/dark-fund-ranking'), read('/api/admin/source-sessions/status')]);
+  }, ([settings, notes, rankingData, sourceSessions]) => {
     const ranking = rankingData && rankingData.ranking;
     const rankingSync = rankingData && rankingData.sync || {};
     const rankingSyncState = rankingSync.state || {};
@@ -1574,14 +1867,29 @@ function renderSettings() {
       <div class="card" style="max-width:640px;margin-bottom:20px;border-left:4px solid #ff2442">
         <h3>今日收盘暗盘榜</h3>
         <div class="hint" style="margin:8px 0 14px">系统在北京时间交易日 ${esc(rankingSync.schedule || '15:30')} 自动读取同花顺热榜完整100只股票并生成榜单；用户普通查询优先于榜单批处理，当天已有收盘缓存的股票不会重复请求上游。需要临时重跑时可点击下方按钮。</div>
-        <div id="darkFundRankingStatus" class="hint">${rankingSync.running ? esc(rankingProgressText(rankingSyncState)) : (ranking ? esc(rankingResultText(ranking)) : (rankingSyncState.status === 'failed' ? `最近更新失败：${esc(rankingSyncState.error || '未知错误')}` : '当前尚未生成榜单'))}</div>
-        <button id="darkFundRankingButton" class="btn-primary" style="margin-top:14px" onclick="generateDarkFundRanking()" ${rankingSync.running ? 'disabled' : ''}>${rankingSync.running ? '正在更新…' : '立即更新今日暗盘榜'}</button>
+        <div class="switch-cell" style="margin:10px 0"><label class="switch" title="是否启用暗盘榜更新"><input id="settingDarkFundRankingEnabled" type="checkbox" ${rankingSync.enabled !== false ? 'checked' : ''} onchange="setDarkFundRankingEnabled(this)" /><span class="switch-slider"></span></label><span>${rankingSync.enabled !== false ? '更新开启' : '已手动关闭'}</span></div>
+        <div id="darkFundRankingStatus" class="hint">${rankingSync.enabled === false ? '暗盘榜已关闭，当前批次会停止后续请求；已有榜单继续保留。' : (rankingSync.running ? esc(rankingProgressText(rankingSyncState)) : (ranking ? esc(rankingResultText(ranking)) : (rankingSyncState.status === 'failed' ? `最近更新失败：${esc(rankingSyncState.error || '未知错误')}` : '当前尚未生成榜单')))}</div>
+        <button id="darkFundRankingButton" class="btn-primary" style="margin-top:14px" onclick="generateDarkFundRanking()" ${rankingSync.running || rankingSync.enabled === false ? 'disabled' : ''}>${rankingSync.running ? '正在更新…' : (rankingSync.enabled === false ? '暗盘榜已关闭' : '立即更新今日暗盘榜')}</button>
       </div>
       <div class="card" style="max-width:640px">
         <div class="field" style="padding:14px;border:1px solid #ffb3b3;background:#fff7f7;border-radius:8px">
           <label>过审模式</label>
-          <div class="switch-cell"><label class="switch" title="开启过审模式"><input id="settingReviewModeEnabled" type="checkbox" ${settings.reviewModeEnabled === true ? 'checked' : ''} /><span class="switch-slider"></span></label><span>${settings.reviewModeEnabled === true ? '已开启' : '已关闭'}</span></div>
-          <div class="hint">开启后立即对所有用户隐藏金手指笔记、底部红色按钮和“我”页面的暗盘资金入口；金手指与暗盘接口同时禁用，已有权限用户也无法通过旧页面或直链进入。</div>
+          <div class="switch-cell"><label class="switch" title="开启过审模式"><input id="settingReviewModeEnabled" type="checkbox" onchange="setReviewMode(this)" ${settings.reviewModeEnabled === true ? 'checked' : ''} /><span class="switch-slider"></span></label><span id="reviewModeStatus">${settings.reviewModeEnabled === true ? '已开启' : '已关闭'}</span></div>
+          <div class="hint">开启后全部笔记转为隐藏，可在「笔记管理」逐篇显示。关闭后全部笔记转为显示。</div>
+        </div>
+        <div class="field" style="padding:14px;border:1px solid #9fc5ff;background:#f4f8ff;border-radius:8px">
+          <label>直播课限时全部免费</label>
+          <div class="switch-cell"><label class="switch" title="开启直播课限时全部免费"><input id="settingLiveCoursesAllFreeEnabled" type="checkbox" ${settings.liveCoursesAllFreeEnabled === true ? 'checked' : ''} /><span class="switch-slider"></span></label><span>${settings.liveCoursesAllFreeActive ? '免费生效中' : (settings.liveCoursesAllFreeEnabled ? '已到期' : '未开启')}</span></div>
+          <div class="field" style="margin-top:12px"><label for="settingLiveCoursesAllFreeUntil">结束时间（北京时间）</label><input id="settingLiveCoursesAllFreeUntil" type="datetime-local" value="${esc(settings.liveCoursesAllFreeUntilLocal || '')}" /></div>
+          <div class="hint">开启后所有直播课临时免费；到结束时间自动恢复原有免费老师分配和课程权益，不修改每篇笔记的免费状态。</div>
+        </div>
+        <div class="field">
+          <label for="settingReplayDingTalk">直播课钉钉机器人 Webhook</label>
+          <input id="settingReplayDingTalk" type="password" autocomplete="new-password" placeholder="${settings.replayDingTalkConfigured ? '已配置，留空保留' : '粘贴钉钉群机器人的完整 Webhook 地址'}" />
+        </div>
+        <div class="field">
+          <label for="settingReplayFeishu">直播课飞书机器人 Webhook</label>
+          <input id="settingReplayFeishu" type="password" autocomplete="new-password" placeholder="${settings.replayFeishuConfigured ? '已配置，留空保留' : '粘贴飞书群机器人的完整 Webhook 地址'}" />
         </div>
         <div class="field">
           <label>普通查询数据源网址</label>
@@ -1596,16 +1904,41 @@ function renderSettings() {
           <label>普通查询数据源密码</label>
           <input id="settingDarkFundClosePassword" type="password" value="" placeholder="${settings.darkFundClosePasswordConfigured ? '已配置，留空保持不变' : '请输入登录密码'}" autocomplete="new-password" />
           <div class="hint">${settings.darkFundClosePasswordConfigured ? '密码已配置且不会回显；留空保存不会清除原密码。' : '尚未配置密码，普通查询暂时不可用。'}</div>
+          <div class="switch-cell" style="margin-top:12px"><label class="switch" title="fundflow 源站登录状态"><input id="settingFundflowSession" type="checkbox" onchange="setSourceSessionSwitch(this, 'fundflow', '已登录', '已登出')" ${sourceSessions.fundflow.loggedIn ? 'checked' : ''} ${sourceSessions.fundflow.configured ? '' : 'disabled'} /><span class="switch-slider"></span></label><span>${sourceSessions.fundflow.loggedIn ? '已登录' : '已登出'}</span></div>
         </div>
         <div class="field">
-          <label>底部红色加号入口总开关</label>
-          <div class="switch-cell"><label class="switch" title="是否显示底部红色加号"><input id="settingGoldEntryEnabled" type="checkbox" ${settings.goldFingerEntryEnabled !== false ? 'checked' : ''} /><span class="switch-slider"></span></label><span>${settings.goldFingerEntryEnabled !== false ? '显示' : '隐藏'}</span></div>
-          <div class="hint">开启后，用户点击底部红色加号可选择“查看暗盘”或“查看金手指”；关闭后隐藏中间按钮并保留等宽占位。该总开关仍同时控制金手指笔记的整体展示。</div>
+          <label>金手指源站账号</label>
+          <input id="settingGoldFingerSourceUsername" value="${esc(settings.goldFingerSourceUsername || '')}" placeholder="请输入金手指源站登录账号" autocomplete="username" />
+        </div>
+        <div class="field">
+          <label>金手指源站密码</label>
+          <input id="settingGoldFingerSourcePassword" type="password" value="" placeholder="${settings.goldFingerSourcePasswordConfigured ? '已配置，留空保持不变' : '请输入金手指源站密码'}" autocomplete="new-password" />
+          <div class="hint">修改账号或输入新密码后，保存时会先登录源站校验；失败会弹窗且不会保存。</div>
+        </div>
+        <div class="field">
+          <label>直播课源站账号</label>
+          <input id="settingLiveCourseSourceUsername" value="${esc(settings.liveCourseSourceUsername || '')}" placeholder="请输入直播课源站登录账号" autocomplete="username" />
+        </div>
+        <div class="field">
+          <label>直播课源站密码</label>
+          <input id="settingLiveCourseSourcePassword" type="password" value="" placeholder="${settings.liveCourseSourcePasswordConfigured ? '已配置，留空保持不变' : '请输入直播课源站密码'}" autocomplete="new-password" />
+          <div class="hint">修改账号或输入新密码后，保存时会先登录源站校验；失败会弹窗且不会保存。</div>
+          <div class="switch-cell" style="margin-top:12px"><label class="switch" title="金手指和直播课源站登录状态"><input id="settingGoldLiveSession" type="checkbox" onchange="setSourceSessionSwitch(this, 'gold-live', '已登录', '已登出')" ${sourceSessions.goldLive.loggedIn ? 'checked' : ''} ${sourceSessions.goldLive.configured ? '' : 'disabled'} /><span class="switch-slider"></span></label><span>${sourceSessions.goldLive.loggedIn ? '已登录' : '已登出'}</span></div>
+        </div>
+        <div class="field">
+          <label>同花热点更新</label>
+          <div class="switch-cell"><label class="switch" title="是否更新同花热点"><input id="settingTonghuaHotEnabled" type="checkbox" onchange="setFeatureSwitch(this, 'tonghuaHotEnabled', '开启', '关闭')" ${settings.tonghuaHotEnabled === true ? 'checked' : ''} /><span class="switch-slider"></span></label><span>${settings.tonghuaHotEnabled === true ? '开启' : '关闭'}</span></div>
+          <div class="hint">关闭后停止抓取同花热点，同时隐藏小程序入口并停用相关接口。默认关闭。</div>
+        </div>
+        <div class="field">
+          <label>潜伏日历更新</label>
+          <div class="switch-cell"><label class="switch" title="是否更新潜伏日历"><input id="settingCalendarEnabled" type="checkbox" onchange="setFeatureSwitch(this, 'calendarEnabled', '开启', '关闭')" ${settings.calendarEnabled === true ? 'checked' : ''} /><span class="switch-slider"></span></label><span>${settings.calendarEnabled === true ? '开启' : '关闭'}</span></div>
+          <div class="hint">关闭后停止抓取潜伏日历，同时隐藏小程序入口并停用相关接口。默认关闭。</div>
         </div>
         <div class="field">
           <label>底部金手指入口打开的笔记</label>
           <select id="settingFeatured">${noteOptions}</select>
-          <div class="hint">所有用户均可看到并打开这篇笔记；点击「查看金手指」时才校验权限。未开通用户拉起微信支付，已开通用户按现有广告规则进入金手指功能。</div>
+          <div class="hint">金手指向注册用户免费开放；普通用户看激励广告进入，服务包有效用户免激励广告。</div>
         </div>
         <div class="field">
           <label>笔记领取规则</label>
@@ -1619,7 +1952,7 @@ function renderSettings() {
         <div class="field">
           <label>金手指激励视频广告位 ID</label>
           <input id="settingGoldRewardedAdUnitId" value="${esc(settings.goldRewardedVideoAdUnitId || '')}" placeholder="adunit-xxxxxxxxxxxxxxxx" />
-          <div class="hint">金手指卡、服务包月卡及自定义服务包用户进入金手指时使用；服务包年卡免广告。</div>
+          <div class="hint">金手指向注册用户免费开放，普通用户进入时观看激励广告；全部有效服务包免激励广告。</div>
         </div>
         <div class="field">
           <label>笔记正文末尾广告位 ID</label>
@@ -1684,7 +2017,10 @@ function renderSettings() {
         </div>
         <button class="btn-primary" onclick="saveSettings()">保存设置</button>
       </div>`;
-    if (rankingSync.running) setTimeout(pollDarkFundRanking, 500);
+    if (rankingSync.running) {
+      const page = adminPage;
+      setTimeout(() => { if (page === adminPage) pollDarkFundRanking(); }, 500);
+    }
   });
 }
 
@@ -1709,13 +2045,32 @@ function generateDarkFundRanking() {
     });
 }
 
-function refreshMiddayRankingStatus() {
-  api('/api/admin/dark-fund-midday-ranking').then(data=>{
+function setDarkFundRankingEnabled(input) {
+  return saveSwitch(input, '更新开启', '已手动关闭', async enabled => {
+    const sync = await api('/api/admin/dark-fund-ranking/enabled', {
+      method: 'PUT', body: JSON.stringify({ enabled }),
+    });
+    if (input.isConnected) {
+      const button = document.getElementById('darkFundRankingButton');
+      const status = document.getElementById('darkFundRankingStatus');
+      button.disabled = !sync.enabled || sync.running;
+      button.textContent = !sync.enabled ? '暗盘榜已关闭' : (sync.running ? '正在更新…' : '立即更新今日暗盘榜');
+      status.textContent = !sync.enabled ? '暗盘榜更新已关闭' : (sync.running ? rankingProgressText(sync.state || {}) : '暗盘榜更新已开启');
+      if (sync.enabled && sync.running) pollDarkFundRanking();
+    }
+    return sync.enabled;
+  });
+}
+
+function refreshMiddayRankingStatus(page = adminPage) {
+  if (page !== adminPage || page?.name !== 'aiMedia') return;
+  api('/api/admin/dark-fund-midday-ranking', { signal: page.controller.signal }).then(data=>{
+    if (page !== adminPage) return;
     const el=document.getElementById('middayRankingStatus');if(!el)return;
     const s=data.sync || {},r=data.ranking;
     el.textContent=s.running ? '午间榜生成中，稍后刷新查看' : (r ? `午间榜：${r.tradeDate}，截至11:30，成功${r.successCount}/${r.candidateCount}，失败${(r.failed||[]).length}` : (s.state?.error || '交易日11:40自动生成午间榜；仅供自媒体导出'));
-    if(s.running)setTimeout(refreshMiddayRankingStatus,3000);
-  }).catch(error=>showAdminToast(error.message,'error'));
+    if(s.running)setTimeout(() => refreshMiddayRankingStatus(page),3000);
+  }).catch(error=>{if(page === adminPage) showAdminToast(error.message,'error');});
 }
 function generateMiddayRanking(button) {
   button.disabled=true;
@@ -1812,11 +2167,14 @@ function pollDarkFundRanking() {
   const button = document.getElementById('darkFundRankingButton');
   const status = document.getElementById('darkFundRankingStatus');
   if (!button || !status) return Promise.resolve();
-  return api('/api/admin/dark-fund-ranking').then((data) => {
+  const page = adminPage;
+  return api('/api/admin/dark-fund-ranking', { signal: page.controller.signal }).then((data) => {
+    if (page !== adminPage) return;
     const sync = data && data.sync || {};
+    if (!button.isConnected || sync.enabled === false || !document.getElementById('settingDarkFundRankingEnabled')?.checked) return;
     if (sync.running) {
       status.textContent = rankingProgressText(sync.state || {});
-      return new Promise((resolve) => setTimeout(resolve, 2000)).then(pollDarkFundRanking);
+      return new Promise((resolve) => setTimeout(resolve, 2000)).then(() => { if (page === adminPage) return pollDarkFundRanking(); });
     }
     button.disabled = false;
     button.textContent = '立即更新今日暗盘榜';
@@ -1828,21 +2186,82 @@ function pollDarkFundRanking() {
     if (data.ranking) status.textContent = rankingResultText(data.ranking);
     showAdminToast('今日收盘暗盘榜已更新');
   }).catch((error) => {
+    if (page !== adminPage) return;
+    if (!button.isConnected || !document.getElementById('settingDarkFundRankingEnabled')?.checked) return;
     status.textContent = error.message || '获取榜单进度失败';
     button.disabled = false;
     button.textContent = '立即更新今日暗盘榜';
   });
 }
 
+function saveSwitch(input, onText, offText, write) {
+  const enabled = input.checked;
+  const label = input.closest('label').nextElementSibling;
+  const display = checked => {
+    input.checked = checked;
+    label.textContent = checked ? onText : offText;
+  };
+  input.disabled = true;
+  display(enabled);
+  const pending = write(enabled).then(display).catch(error => {
+    display(!enabled);
+    showAdminToast(error.message || '开关保存失败', 'error');
+  }).finally(() => {
+    input.disabled = false;
+    switchWrites.delete(pending);
+  });
+  switchWrites.add(pending);
+  return pending;
+}
+
+function setFeatureSwitch(input, key, onText, offText) {
+  return saveSwitch(input, onText, offText, async enabled => {
+    const saved = await api('/api/admin/settings/feature-switch', {
+      method: 'PUT', body: JSON.stringify({ key, enabled }),
+    });
+    return saved.enabled;
+  });
+}
+
+function setSourceSessionSwitch(input, source, onText, offText) {
+  return saveSwitch(input, onText, offText, async loggedIn => {
+    const saved = await api('/api/admin/source-sessions/' + source, {
+      method: 'PUT', body: JSON.stringify({ loggedIn }),
+    });
+    if (!loggedIn && saved.sessionsBefore > 0 && saved.remote === 0) {
+      showAdminToast('本地已退出，源站未确认', 'error');
+    } else {
+      showAdminToast(loggedIn ? '源站已登录' : '源站已登出');
+    }
+    return saved.loggedIn;
+  });
+}
+
+function setReviewMode(input) {
+  return saveSwitch(input, '已开启', '已关闭', async enabled => {
+    const saved = await api('/api/admin/settings/review-mode', {
+      method: 'PUT', body: JSON.stringify({ reviewModeEnabled: enabled }),
+    });
+    showAdminToast(saved.reviewModeEnabled ? '已开启，隐藏 ' + saved.hidden + ' 篇笔记' : '已关闭，显示 ' + saved.visible + ' 篇笔记');
+    return saved.reviewModeEnabled;
+  });
+}
+
 function saveSettings() {
   const body = {
-    reviewModeEnabled: document.getElementById('settingReviewModeEnabled').checked,
-    goldFingerEntryEnabled: document.getElementById('settingGoldEntryEnabled').checked,
     featuredNoteId: document.getElementById('settingFeatured').value,
     rewardedAdEnabled: true,
+    liveCoursesAllFreeEnabled: document.getElementById('settingLiveCoursesAllFreeEnabled').checked,
+    liveCoursesAllFreeUntil: document.getElementById('settingLiveCoursesAllFreeUntil').value,
+    replayDingTalkWebhookToken: document.getElementById('settingReplayDingTalk').value.trim(),
+    replayFeishuWebhookToken: document.getElementById('settingReplayFeishu').value.trim(),
     darkFundCloseApiUrl: document.getElementById('settingDarkFundCloseApiUrl').value.trim(),
     darkFundCloseUsername: document.getElementById('settingDarkFundCloseUsername').value.trim(),
     darkFundClosePassword: document.getElementById('settingDarkFundClosePassword').value,
+    goldFingerSourceUsername: document.getElementById('settingGoldFingerSourceUsername').value.trim(),
+    goldFingerSourcePassword: document.getElementById('settingGoldFingerSourcePassword').value,
+    liveCourseSourceUsername: document.getElementById('settingLiveCourseSourceUsername').value.trim(),
+    liveCourseSourcePassword: document.getElementById('settingLiveCourseSourcePassword').value,
     rewardedVideoAdUnitId: document.getElementById('settingRewardedAdUnitId').value.trim(),
     goldRewardedVideoAdUnitId: document.getElementById('settingGoldRewardedAdUnitId').value.trim(),
     articleAdUnitId: document.getElementById('settingArticleAdUnitId').value.trim(),
@@ -1860,14 +2279,28 @@ function saveSettings() {
     hotSearch: Array.from(new Set(document.getElementById('settingHotSearch').value.split(/[\n,，]/).map((item) => item.trim()).filter(Boolean))),
   };
   api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) })
-    .then(() => showAdminToast('设置已保存'))
-    .catch((error) => showAdminToast(error.message || '保存失败，请稍后重试', 'error'));
+    .then(saved => {
+      const dingTalkField = document.getElementById('settingReplayDingTalk');
+      if (dingTalkField && saved.replayDingTalkConfigured && dingTalkField.value.trim() === body.replayDingTalkWebhookToken) {
+        dingTalkField.value = '';
+        dingTalkField.placeholder = '已配置，留空保留';
+      }
+      const feishuField = document.getElementById('settingReplayFeishu');
+      if (feishuField && saved.replayFeishuConfigured && feishuField.value.trim() === body.replayFeishuWebhookToken) {
+        feishuField.value = '';
+        feishuField.placeholder = '已配置，留空保留';
+      }
+      showAdminToast('设置已保存');
+    })
+    .catch((error) => {
+      alert(error.message || '保存失败，请稍后重试');
+      showAdminToast(error.message || '保存失败，请稍后重试', 'error');
+    });
 }
 
 let _giftGenerating = false;
 function renderGiftCards(page = 1) {
-  api('/api/admin/gift-cards?page=' + page).then((result) => {
-    if (document.getElementById('viewTitle').textContent !== TITLES.giftCards) return;
+  return loadAdminView('giftCards', read => read('/api/admin/gift-cards?page=' + page), (result) => {
     const rows = result.list.map((card) => {
       const code = card.code || '';
       const copyButton = code ? `<button class="btn-sm" onclick='copyGiftCode(${JSON.stringify(code)})'>复制卡密</button>` : '<span class="hint">历史卡密不可复制</span>';
@@ -1877,10 +2310,9 @@ function renderGiftCards(page = 1) {
     }).join('');
     document.getElementById('content').innerHTML = `
       <div class="card" style="margin-bottom:20px"><h3>生成礼品卡</h3>
-        <div class="hint">全部权益仅通过礼品卡兑换。服务包包含课程、金手指和每月15次暗盘；暗盘次卡包含课程但不包含金手指。</div>
+        <div class="hint">服务包有效期内全功能开放、暗盘不限次、免激励广告；暗盘次卡仅增加查询次数，不包含收费课程或免广告。</div>
         <div class="toolbar" style="display:flex;flex-wrap:wrap;gap:16px;margin-top:16px">
-          <label>类型 <select id="giftType" onchange="document.getElementById('giftGoldDuration').hidden=this.value!=='gold'">${Object.entries(GIFT_CARD_LABELS).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select></label>
-          <div id="giftGoldDuration"><label>有效天数 <input id="giftGoldDays" type="number" min="1" max="3650" step="1" value="360" style="width:90px" /></label><button class="btn-sm" onclick="document.getElementById('giftGoldDays').value=30">一个月（30天）</button><button class="btn-sm" onclick="document.getElementById('giftGoldDays').value=360">一年（360天）</button><div class="hint">从兑换时起计算；已有有效期则顺延。</div></div>
+          <label>类型 <select id="giftType">${Object.entries(GIFT_CARD_LABELS).filter(([value])=>value!=='gold').map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select></label>
           <label>生成数量 <input id="giftCount" type="number" min="1" max="10" value="10" style="width:80px" /></label>
           <button class="btn-primary" id="giftGenerate" onclick="generateGiftCards()">生成卡密</button>
         </div>
@@ -1888,14 +2320,14 @@ function renderGiftCards(page = 1) {
       <h3>礼品卡记录</h3><table><thead><tr><th>卡密</th><th>权益</th><th>状态</th><th>兑换账号ID</th><th>生成时间</th><th>兑换时间</th><th>操作</th></tr></thead><tbody>${rows || '<tr><td colspan="7">暂无礼品卡</td></tr>'}</tbody></table>
       ${pagerHtml(result.page, result.pages, result.total, 'renderGiftCards')}`;
     document.getElementById('giftGenerate').disabled = _giftGenerating;
-  }).catch((error) => showAdminToast(error.message, 'error'));
+
+  });
 }
 function generateGiftCards() {
   if (_giftGenerating) return;
   const type = document.getElementById('giftType').value;
   const count = Number(document.getElementById('giftCount').value);
-  const days = type === 'gold' ? Number(document.getElementById('giftGoldDays').value) : undefined;
-  if (type === 'gold' && (!Number.isInteger(days) || days < 1 || days > 3650)) return showAdminToast('请输入1至3650的整数天数', 'error');
+  const days = undefined;
   if (!Number.isInteger(count) || count < 1 || count > 10) return showAdminToast('一次生成1至10张', 'error');
   _giftGenerating = true;
   const button = document.getElementById('giftGenerate');
@@ -1934,6 +2366,11 @@ function openModal(title, html, onOk) {
 }
 function closeModal() { document.getElementById('modalRoot').innerHTML = ''; }
 
+// 登录脚本就绪后再开放按钮，避免慢网络下调用尚未定义的 doLogin。
+const adminLoginButton = document.getElementById('adminLoginButton');
+adminLoginButton.onclick = doLogin;
+adminLoginButton.disabled = false;
+adminLoginButton.textContent = '登 录';
 // 自动登录
 if (token) enterApp();
 </script>

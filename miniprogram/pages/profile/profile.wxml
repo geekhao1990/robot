@@ -1,3 +1,4 @@
+<import src="../../templates/customer-service.wxml" />
 <scroll-view
   class="profile-scroll"
   scroll-y
@@ -5,7 +6,7 @@
   refresher-enabled
   refresher-threshold="64"
   refresher-default-style="none"
-  refresher-background="#f5f5f5"
+  refresher-background="#203a3c"
   refresher-triggered="{{refreshing}}"
   bindrefresherpulling="onRefresherPulling"
   bindrefresherrefresh="onRefresherRefresh"
@@ -20,76 +21,53 @@
   </view>
 <view class="page">
   <view class="hero" style="padding-top: {{statusBarHeight}}px;">
-    <view class="hero-mask"></view>
     <view class="profile" style="margin-top: {{navBarHeight}}px;">
       <view wx:if="{{user}}" class="row">
-        <image class="avatar" src="{{user.avatar}}" mode="aspectFill" />
+        <image class="avatar" src="{{user.avatar}}" mode="aspectFill" bindtap="openAvatarPreview" />
         <view class="meta">
-          <view class="name">{{user.name}}</view>
-          <view class="uid user-id" bindlongpress="copyUserId">ID：{{user.id}}（长按复制）</view>
-          <view wx:if="{{entitlements.length}}" class="profile-rights">
-            <view wx:for="{{entitlements}}" wx:key="type" class="profile-right {{item.type}}">{{item.name}}</view>
+          <view class="name-row">
+            <view class="name">{{user.name}}</view>
+            <view class="edit-pen" bindtap="openProfileEditor" role="button" aria-label="编辑资料">
+              <image class="edit-pen-icon" src="/images/edit-pen.svg" mode="aspectFit" />
+            </view>
           </view>
+          <view class="uid user-id" bindlongpress="copyUserId">ID：{{user.id}}（长按复制）</view>
         </view>
       </view>
-      <view wx:if="{{user}}" class="desc">{{user.desc || '暂无简介'}}</view>
-      <view wx:if="{{user}}" class="profile-actions">
-        <view class="profile-action" bindtap="openProfileEditor">编辑资料</view>
-        <view class="profile-action" bindtap="onLogout">退出登录</view>
-      </view>
       <view wx:else class="login-prompt" bindtap="goLogin">
-        <image class="avatar" src="https://i.pravatar.cc/150?img=68" mode="aspectFill" />
+        <image class="avatar" src="/images/login-day-01.jpg" mode="aspectFill" />
         <view class="meta"><view class="name">点击登录</view><view class="uid">使用微信账号登录</view></view>
       </view>
     </view>
   </view>
-  <view wx:if="{{editingProfile}}" class="profile-editor">
-    <view class="editor-title">编辑个人资料</view>
-    <view class="editor-field">
-      <view class="editor-label">头像</view>
-      <button class="avatar-picker" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
-        <image class="editor-avatar" src="{{draftAvatar}}" mode="aspectFill" />
-        <text>更换头像</text>
-      </button>
-    </view>
-    <view class="editor-field">
-      <view class="editor-label">昵称</view>
-      <input class="nickname-input" type="nickname" maxlength="24" value="{{draftName}}" placeholder="请输入昵称" bindinput="onNameInput" />
-    </view>
-    <view class="editor-field">
-      <view class="editor-label">ID</view>
-      <view class="editor-readonly">{{user.id}}</view>
-      <view class="editor-copy" bindtap="copyUserId">复制</view>
-    </view>
-    <view class="editor-field">
-      <view class="editor-label">设置密码</view>
-      <input class="nickname-input" password maxlength="64" value="{{draftPassword}}" placeholder="至少6位，不修改可留空" bindinput="onPasswordInput" />
-    </view>
-    <view class="editor-web-tip">可通过ID和密码在WEB端登录：https://app.nankaitechschool.com/web</view>
-    <view class="editor-actions">
-      <button class="editor-button cancel" bindtap="closeProfileEditor">取消</button>
-      <button class="editor-button save" bindtap="saveProfile" loading="{{savingProfile}}" disabled="{{savingProfile}}">保存</button>
+  <view wx:if="{{editingProfile}}" class="profile-editor-mask" catchtap="closeProfileEditor">
+    <view class="profile-editor" catchtap="noop">
+      <view class="editor-title">编辑个人资料</view>
+      <view class="editor-field">
+        <view class="editor-label">ID</view>
+        <view class="editor-readonly">{{user.id}}</view>
+        <view class="editor-copy" bindtap="copyUserId">复制</view>
+      </view>
+      <view class="editor-field">
+        <view class="editor-label">设置密码</view>
+        <input class="nickname-input" password maxlength="64" value="{{draftPassword}}" placeholder="至少6位，不修改可留空" bindinput="onPasswordInput" />
+      </view>
+      <view class="editor-web-tip">可通过ID和密码在WEB端登录：https://app.nankaitechschool.com/web</view>
+      <view class="editor-actions">
+        <button class="editor-button cancel" bindtap="closeProfileEditor">取消</button>
+        <button class="editor-button save" bindtap="saveProfile" loading="{{savingProfile}}" disabled="{{savingProfile}}">保存</button>
+      </view>
+      <button class="editor-logout" bindtap="onLogout">退出登录</button>
     </view>
   </view>
-  <view class="quick-menu {{editingProfile ? 'after-editor' : ''}}">
-    <view class="quick-item" bindtap="openGiftModal"><image class="quick-icon" src="/images/profile-gift-card.png" mode="aspectFit" /><view class="quick-title">礼品卡</view></view>
-    <view wx:if="{{user && !reviewModeEnabled}}" class="quick-item" bindtap="goDarkFunds"><image class="quick-icon" src="/images/profile-dark-funds.png" mode="aspectFit" /><view class="quick-title">同花顺暗盘</view></view>
-    <view wx:if="{{user && !reviewModeEnabled && goldEntryNoteId}}" class="quick-item" bindtap="goGoldNote"><image class="quick-icon" src="/images/profile-gold.png" mode="aspectFit" /><view class="quick-title">金手指</view></view>
-    <view class="quick-item" bindtap="goMessageCenter">
-      <view class="quick-icon-wrap"><image class="quick-icon" src="/images/profile-messages.svg" mode="aspectFit" /><view wx:if="{{messageUnread}}" class="quick-badge">{{messageUnread}}</view></view>
-      <view class="quick-title">消息中心</view>
+  <scroll-view class="function-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+    <view class="function-grid">
+      <view wx:for="{{functionEntries}}" wx:key="id" class="function-item" data-id="{{item.id}}" bindtap="onFunctionEntry">
+        <image class="function-icon" src="{{item.icon}}" mode="aspectFit" />
+        <view class="function-label"><text>{{item.title}}</text><text wx:if="{{item.subtitle}}">{{item.subtitle}}</text></view>
+      </view>
     </view>
-    <view class="quick-item" bindtap="goOrderCenter">
-      <image class="quick-icon" src="/images/profile-orders.svg" mode="aspectFit" />
-      <view class="quick-title">订单中心</view>
-    </view>
-  </view>
-  <view class="service-actions">
-    <view class="service-button" bindtap="openEnterpriseWechat">
-      <view class="service-icon">企</view>
-      <view class="service-copy"><view class="service-title">加企微领暗盘</view><view class="service-description">添加企业微信，领取暗盘查询</view></view>
-    </view>
-  </view>
+  </scroll-view>
   <block wx:if="{{loggedIn}}">
     <view class="tabs"><view wx:for="{{tabs}}" wx:key="*this" class="tab {{tabIndex === index ? 'active' : ''}}" data-index="{{index}}" bindtap="onTab">{{item}}</view></view>
     <view class="list">
@@ -105,15 +83,13 @@
   </view>
 </view>
 </scroll-view>
-<view wx:if="{{serviceQrVisible}}" class="service-qr-mask" catchtap="closeServiceQr">
-  <view class="service-qr-sheet" catchtap="noop">
-    <view class="service-qr-handle"></view>
-    <view class="service-qr-title">{{serviceQrTitle}}</view>
-    <view class="service-qr-description">{{serviceQrDescription}}</view>
-    <image class="service-qr-image" src="{{serviceQrImage}}" mode="widthFix" bindtap="previewServiceQr" show-menu-by-longpress />
-    <view class="service-qr-tip">点击查看大图，长按可识别或保存</view>
+<view wx:if="{{avatarPreviewVisible}}" class="avatar-preview-mask" bindtap="closeAvatarPreview">
+  <view class="avatar-preview-stage" catchtap="noop">
+    <image class="avatar-preview-large" src="{{user.avatar}}" mode="aspectFit" />
+    <view class="avatar-preview-close" bindtap="closeAvatarPreview">×</view>
   </view>
 </view>
+<template wx:if="{{customerServiceVisible}}" is="customer-service" />
 <view wx:if="{{giftModalVisible}}" class="gift-mask" catchtap="closeGiftModal">
   <view class="gift-panel" catchtap="noop">
     <view class="gift-panel-head"><view><view class="gift-title">礼品卡</view><view class="gift-description">输入卡密兑换对应权益</view></view><view class="gift-close" catchtap="closeGiftModal">×</view></view>
