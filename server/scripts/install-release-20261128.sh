@@ -11,7 +11,7 @@ SERVICE_USER=""
 SERVICE_GROUP=""
 SERVICE_UID=""
 SERVICE_GID=""
-RELEASE_TAG="20261128-stockmap-src-v4"
+RELEASE_TAG="20261128-stockmap-src-v5"
 
 echo "发行版：$RELEASE_TAG"
 
@@ -217,6 +217,35 @@ ensure_runtime_permissions() {
   ensure_runtime_data_access
 }
 
+configure_service_write_access() {
+  command -v systemctl >/dev/null 2>&1 &&
+    systemctl cat robot-api.service >/dev/null 2>&1 || return 0
+
+  local dropin_dir="/etc/systemd/system/robot-api.service.d"
+  local dropin="$dropin_dir/zz-robot-runtime-write.conf"
+  local data_root upload_root protect_system read_only_paths paths
+  data_root="$(readlink -f -- "$APP/data" 2>/dev/null || true)"
+  upload_root="$(readlink -f -- "$APP/public/uploads" 2>/dev/null || true)"
+  protect_system="$(systemctl show robot-api --property ProtectSystem --value 2>/dev/null || true)"
+  read_only_paths="$(systemctl show robot-api --property ReadOnlyPaths --value 2>/dev/null || true)"
+  echo "systemd 文件系统保护：ProtectSystem=${protect_system:-unknown} ReadOnlyPaths=${read_only_paths:-none}"
+
+  paths="$(printf '%s\n' "$APP/data" "$data_root" "$APP/public/uploads" "$upload_root" |
+    awk 'NF && !seen[$0]++' | paste -sd' ' -)"
+  [[ -n "$paths" ]] || fail "无法生成 robot-api 可写目录配置"
+
+  mkdir -p "$dropin_dir"
+  if [[ -f "$dropin" ]]; then
+    cp -a "$dropin" "$BACKUP/systemd-zz-robot-runtime-write.conf"
+  fi
+  printf '%s\n' \
+    '[Service]' \
+    "# Maintained by the 2026-11-28 release installer." \
+    "ReadWritePaths=$paths" > "$dropin"
+  systemctl daemon-reload
+  echo "已放行 robot-api 写入：$paths"
+}
+
 detect_port() {
   local saved pid cwd command_line main_pid
   if [[ -f "$APP/.env" ]]; then
@@ -307,6 +336,7 @@ install -m 600 "$SOURCE/src/data/stock-map.json" "$APP/data/stock-map.json"
 [[ -d "$APP/node_modules" ]] || echo "警告：$APP/node_modules 不存在；依赖未变化时请确认服务仍可启动。"
 detect_service_identity
 ensure_runtime_permissions
+configure_service_write_access
 
 if [[ "${SKIP_RESTART:-0}" == "1" ]]; then
   trap - EXIT

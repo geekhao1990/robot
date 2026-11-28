@@ -17,5 +17,7 @@ test('release installer ships the stock map without replacing runtime data', () 
   assert.match(script, /\/proc\/\$main_pid\/status/);
   assert.match(script, /\.robot-api-write-test-/);
   assert.match(script, /setfacl -bR/);
+  assert.match(script, /zz-robot-runtime-write\.conf/);
+  assert.match(script, /ReadWritePaths=\$paths/);
   assert.doesNotMatch(script, /cp -a "\$SOURCE\/data"/);
 });
