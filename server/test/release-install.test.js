@@ -14,5 +14,8 @@ test('release installer ships the stock map without replacing runtime data', () 
   assert.match(script, /\[\[ -s "\$SOURCE\/src\/data\/stock-map\.json" \]\]/);
   assert.match(script, /\[\[ -s "\$APP\/src\/data\/stock-map\.json" \]\]/);
   assert.match(script, /install -m 600 "\$SOURCE\/src\/data\/stock-map\.json" "\$APP\/data\/stock-map\.json"/);
+  assert.match(script, /\/proc\/\$main_pid\/status/);
+  assert.match(script, /\.robot-api-write-test-/);
+  assert.match(script, /setfacl -bR/);
   assert.doesNotMatch(script, /cp -a "\$SOURCE\/data"/);
 });

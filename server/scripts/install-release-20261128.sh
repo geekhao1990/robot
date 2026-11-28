@@ -9,7 +9,9 @@ SWAPPED=0
 RESTARTED=0
 SERVICE_USER=""
 SERVICE_GROUP=""
-RELEASE_TAG="20261128-3cf3cb1-stockmap-src"
+SERVICE_UID=""
+SERVICE_GID=""
+RELEASE_TAG="20261128-stockmap-src-v4"
 
 echo "发行版：$RELEASE_TAG"
 
@@ -102,13 +104,28 @@ print_service_logs() {
 }
 
 detect_service_identity() {
+  local main_pid=""
+
   if command -v systemctl >/dev/null 2>&1 &&
      systemctl cat robot-api.service >/dev/null 2>&1; then
+    main_pid="$(systemctl show robot-api --property MainPID --value 2>/dev/null || true)"
     SERVICE_USER="$(systemctl show robot-api.service --property User --value 2>/dev/null || true)"
     SERVICE_GROUP="$(systemctl show robot-api.service --property Group --value 2>/dev/null || true)"
+  elif command -v pm2 >/dev/null 2>&1 &&
+       pm2 describe robot-api >/dev/null 2>&1; then
+    main_pid="$(pm2 pid robot-api 2>/dev/null | awk 'NF{print $1;exit}')"
   fi
 
-  if [[ -z "$SERVICE_USER" ]]; then
+  # 以当前实际运行的进程为准，兼容 DynamicUser 和单元中的隐藏用户配置。
+  if [[ "$main_pid" =~ ^[0-9]+$ && -r "/proc/$main_pid/status" ]]; then
+    SERVICE_UID="$(awk '/^Uid:/{print $2;exit}' "/proc/$main_pid/status" 2>/dev/null || true)"
+    SERVICE_GID="$(awk '/^Gid:/{print $2;exit}' "/proc/$main_pid/status" 2>/dev/null || true)"
+  fi
+
+  if [[ -n "$SERVICE_UID" && -n "$SERVICE_GID" ]]; then
+    SERVICE_USER="$(getent passwd "$SERVICE_UID" 2>/dev/null | cut -d: -f1 || true)"
+    SERVICE_GROUP="$(getent group "$SERVICE_GID" 2>/dev/null | cut -d: -f1 || true)"
+  elif [[ -z "$SERVICE_USER" ]]; then
     SERVICE_USER="$(stat -c '%U' "$APP/data" 2>/dev/null || true)"
   fi
   [[ -n "$SERVICE_USER" ]] || SERVICE_USER="root"
@@ -116,23 +133,88 @@ detect_service_identity() {
     SERVICE_GROUP="$(id -gn "$SERVICE_USER" 2>/dev/null || true)"
   fi
   [[ -n "$SERVICE_GROUP" ]] || SERVICE_GROUP="$SERVICE_USER"
+  SERVICE_UID="${SERVICE_UID:-$(id -u "$SERVICE_USER" 2>/dev/null || true)}"
+  SERVICE_GID="${SERVICE_GID:-$(id -g "$SERVICE_USER" 2>/dev/null || true)}"
+  [[ -n "$SERVICE_UID" && -n "$SERVICE_GID" ]] ||
+    fail "无法识别 robot-api 运行用户"
+  echo "robot-api 运行身份：${SERVICE_USER:-UID $SERVICE_UID} ($SERVICE_UID:$SERVICE_GID)"
+}
+
+clear_immutable_flags() {
+  local data_root path attrs
+  command -v lsattr >/dev/null 2>&1 &&
+    command -v chattr >/dev/null 2>&1 || return 0
+  data_root="$(readlink -f -- "$APP/data" 2>/dev/null || true)"
+  [[ -n "$data_root" && -d "$data_root" ]] || return 0
+  while IFS= read -r -d '' path; do
+    attrs="$(lsattr -d "$path" 2>/dev/null | awk '{print $1}' || true)"
+    if [[ "$attrs" == *i* || "$attrs" == *a* ]]; then
+      chattr -ia "$path" ||
+        fail "无法解除数据文件不可变属性：$path"
+    fi
+  done < <(find "$data_root" -print0)
+}
+
+ensure_runtime_data_access() {
+  local data_root target real_target=""
+  data_root="$(readlink -f -- "$APP/data" 2>/dev/null || true)"
+  [[ -n "$data_root" && -d "$data_root" ]] ||
+    fail "无法解析线上 data 目录，停止服务启动并回滚"
+  target="$data_root/db.json"
+  if [[ -L "$target" ]]; then
+    real_target="$(readlink -f -- "$target" 2>/dev/null || true)"
+    [[ -n "$real_target" && -e "$real_target" ]] ||
+      fail "data/db.json 是无效符号链接，停止服务启动并回滚"
+    chown "$SERVICE_UID:$SERVICE_GID" "$real_target"
+    chmod 600 "$real_target"
+    chown "$SERVICE_UID:$SERVICE_GID" "$(dirname "$real_target")"
+    chmod 700 "$(dirname "$real_target")"
+    command -v setfacl >/dev/null 2>&1 &&
+      setfacl -b "$real_target" "$(dirname "$real_target")" 2>/dev/null || true
+    command -v restorecon >/dev/null 2>&1 &&
+      restorecon -F "$real_target" "$(dirname "$real_target")" >/dev/null 2>&1 || true
+  fi
+
+  if command -v restorecon >/dev/null 2>&1; then
+    restorecon -RF "$data_root" >/dev/null 2>&1 || true
+  fi
+
+  local check_script
+  check_script='const fs=require("fs"),path=require("path");const target=process.argv[1];const dir=path.dirname(target);const probe=path.join(dir,".robot-api-write-test-"+process.pid);if(fs.existsSync(target)){const fd=fs.openSync(target,"r+");fs.closeSync(fd);}fs.writeFileSync(probe,"",{flag:"wx",mode:0o600});fs.unlinkSync(probe);'
+  if [[ "$SERVICE_UID" == "$(id -u)" ]]; then
+    "$NODE_BIN" -e "$check_script" "$target"
+  elif [[ -n "$SERVICE_USER" ]] && command -v runuser >/dev/null 2>&1; then
+    runuser -u "$SERVICE_USER" -- "$NODE_BIN" -e "$check_script" "$target"
+  elif command -v setpriv >/dev/null 2>&1; then
+    setpriv --reuid="$SERVICE_UID" --regid="$SERVICE_GID" --clear-groups \
+      "$NODE_BIN" -e "$check_script" "$target"
+  else
+    fail "缺少 runuser/setpriv，无法验证 robot-api 数据目录写权限"
+  fi || fail "robot-api 运行用户仍无法写入 data/db.json，未重启服务"
 }
 
 ensure_runtime_permissions() {
+  local data_root
   id -u >/dev/null 2>&1 || return
   [[ "$(id -u)" == "0" ]] ||
     fail "需要 root 权限修复 robot-api 运行文件权限"
-  id "$SERVICE_USER" >/dev/null 2>&1 ||
-    fail "robot-api 运行用户不存在：$SERVICE_USER"
 
+  clear_immutable_flags
   mkdir -p "$APP/data" "$APP/public/uploads"
-  chown "$SERVICE_USER:$SERVICE_GROUP" "$APP/data" "$APP/public/uploads"
-  find "$APP/data" -type d -exec chown "$SERVICE_USER:$SERVICE_GROUP" {} +
-  find "$APP/data" -type d -exec chmod 700 {} +
-  find "$APP/data" -type f -exec chown "$SERVICE_USER:$SERVICE_GROUP" {} +
-  find "$APP/data" -type f -exec chmod 600 {} +
-  chown -R "$SERVICE_USER:$SERVICE_GROUP" "$APP/public/uploads"
-  chown -R "$SERVICE_USER:$SERVICE_GROUP" "$APP/src" "$APP/public/admin"
+  data_root="$(readlink -f -- "$APP/data" 2>/dev/null || true)"
+  [[ -n "$data_root" && -d "$data_root" ]] ||
+    fail "无法解析线上 data 目录"
+  if command -v setfacl >/dev/null 2>&1; then
+    setfacl -bR "$data_root" 2>/dev/null || true
+  fi
+  chown -h "$SERVICE_UID:$SERVICE_GID" "$APP/data"
+  chown "$SERVICE_UID:$SERVICE_GID" "$data_root" "$APP/public/uploads"
+  find "$data_root" -exec chown -h "$SERVICE_UID:$SERVICE_GID" {} +
+  find "$data_root" -type d -exec chmod 700 {} +
+  find "$data_root" -type f -exec chmod 600 {} +
+  chown -R "$SERVICE_UID:$SERVICE_GID" "$APP/public/uploads"
+  chown -R "$SERVICE_UID:$SERVICE_GID" "$APP/src" "$APP/public/admin"
+  ensure_runtime_data_access
 }
 
 detect_port() {
