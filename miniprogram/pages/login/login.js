@@ -58,7 +58,7 @@ Page({
       return this.doLogin({
         preview: true,
         name: '微信用户',
-        avatar: 'https://i.pravatar.cc/150?img=68',
+        avatar: '/images/login-day-01.jpg',
       });
     }
     wx.login({

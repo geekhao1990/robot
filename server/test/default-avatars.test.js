@@ -11,8 +11,8 @@ const {
 const day = 24 * 3600 * 1000;
 const start = Date.parse('2026-11-01T08:00:00+08:00');
 
-test('all ten consecutive-login avatars exist in both app and server assets', () => {
-  assert.equal(DEFAULT_AVATAR_FILES.length, 10);
+test('all nine consecutive-login avatars exist in both app and server assets', () => {
+  assert.equal(DEFAULT_AVATAR_FILES.length, 9);
   for (const file of DEFAULT_AVATAR_FILES) {
     for (const root of ['miniprogram/images', 'server/public/assets/avatars']) {
       const target = path.join(__dirname, '../..', root, file);
@@ -24,7 +24,7 @@ test('all ten consecutive-login avatars exist in both app and server assets', ()
   }
 });
 
-test('daily login advances through ten avatars, holds at fortune avatar, and resets after a gap', () => {
+test('daily login advances through nine avatars, holds at the ninth avatar, and resets after a gap', () => {
   const user = { avatar: '/old-avatar.jpg', official: false };
 
   assert.equal(touchLoginAvatar(user, start), true);
@@ -32,15 +32,19 @@ test('daily login advances through ten avatars, holds at fortune avatar, and res
   assert.equal(user.avatar, DEFAULT_AVATARS[0]);
   assert.equal(touchLoginAvatar(user, start + 12 * 3600 * 1000), false);
 
-  for (let index = 1; index < 10; index++) {
+  for (let index = 1; index < 9; index++) {
     touchLoginAvatar(user, start + index * day);
     assert.equal(user.loginStreak, index + 1);
     assert.equal(user.avatar, DEFAULT_AVATARS[index]);
   }
 
+  touchLoginAvatar(user, start + 9 * day);
+  assert.equal(user.loginStreak, 9);
+  assert.equal(user.avatar, DEFAULT_AVATARS[8]);
+
   touchLoginAvatar(user, start + 10 * day);
-  assert.equal(user.loginStreak, 10);
-  assert.equal(user.avatar, DEFAULT_AVATARS[9]);
+  assert.equal(user.loginStreak, 9);
+  assert.equal(user.avatar, DEFAULT_AVATARS[8]);
 
   touchLoginAvatar(user, start + 12 * day);
   assert.equal(user.loginStreak, 1);

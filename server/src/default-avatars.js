@@ -1,9 +1,10 @@
 const PUBLIC_BASE = String(process.env.PUBLIC_BASE_URL || 'https://app.nankaitechschool.com').replace(/\/+$/, '');
 const DAY_MS = 24 * 3600 * 1000;
 const CHINA_OFFSET_MS = 8 * 3600 * 1000;
+const LOGIN_AVATAR_DAYS = 9;
 
 const DEFAULT_AVATAR_FILES = Object.freeze(
-  Array.from({ length: 10 }, (_, index) => `login-day-${String(index + 1).padStart(2, '0')}.jpg`),
+  Array.from({ length: LOGIN_AVATAR_DAYS }, (_, index) => `login-day-${String(index + 1).padStart(2, '0')}.jpg`),
 );
 const DEFAULT_AVATARS = Object.freeze(
   DEFAULT_AVATAR_FILES.map(file => `${PUBLIC_BASE}/assets/avatars/${file}`),
