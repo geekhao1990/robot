@@ -46,6 +46,7 @@ test('profile avatar preview and compact edit entry replace text action buttons'
   assert.doesNotMatch(source, /onLogout\(\) \{\s*this\.setData\(\{ editingProfile: false \}\)/);
   assert.match(source, /if \(!res\.confirm\) return;[\s\S]*editingProfile: false[\s\S]*store\.logout\(\)/);
   assert.match(css, /\.avatar \{[^}]*width: 156rpx;[^}]*height: 156rpx;/);
+  assert.match(css, /\.profile-editor \{[^}]*padding:[^;]*154rpx \+ env\(safe-area-inset-bottom\)/);
   assert.doesNotMatch(css, /\.edit-pen \{[^}]*background:/);
   assert.doesNotMatch(css, /\.edit-pen \{[^}]*border:/);
 });
