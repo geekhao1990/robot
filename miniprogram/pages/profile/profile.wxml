@@ -56,8 +56,8 @@
       <view class="editor-actions">
         <button class="editor-button cancel" bindtap="closeProfileEditor">取消</button>
         <button class="editor-button save" bindtap="saveProfile" loading="{{savingProfile}}" disabled="{{savingProfile}}">保存</button>
+        <button class="editor-button logout" bindtap="onLogout">退出登录</button>
       </view>
-      <button class="editor-logout" bindtap="onLogout">退出登录</button>
     </view>
   </view>
   <scroll-view class="function-scroll" scroll-x enhanced show-scrollbar="{{false}}">

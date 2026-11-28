@@ -31,14 +31,20 @@ test('profile avatar preview and compact edit entry replace text action buttons'
   assert.match(markup, /class="avatar"[^>]+bindtap="openAvatarPreview"/);
   assert.match(markup, /class="edit-pen"[^>]+bindtap="openProfileEditor"/);
   assert.match(markup, /avatar-preview-close[^>]*>×<\/view>/);
-  assert.match(markup, /class="editor-logout"[^>]+bindtap="onLogout"/);
+  assert.match(markup, /class="editor-button logout"[^>]+bindtap="onLogout"/);
   assert.ok(
-    markup.indexOf('class="editor-button save"') < markup.indexOf('class="editor-logout"'),
+    markup.indexOf('class="editor-button save"') < markup.indexOf('class="editor-button logout"'),
     '退出登录按钮应在保存按钮后面',
   );
+  assert.match(css, /\.editor-actions[^}]+display: flex/);
+  assert.match(css, /\.editor-button\.save[^}]+flex-grow: 1\.55/);
+  assert.match(css, /\.editor-button\.logout[^}]+flex: 1 1 0/);
+  assert.doesNotMatch(css, /\.editor-logout/);
   assert.doesNotMatch(markup, /class="profile-action"/);
   assert.match(source, /openAvatarPreview\(\)/);
   assert.match(source, /closeAvatarPreview\(\)/);
+  assert.doesNotMatch(source, /onLogout\(\) \{\s*this\.setData\(\{ editingProfile: false \}\)/);
+  assert.match(source, /if \(!res\.confirm\) return;[\s\S]*editingProfile: false[\s\S]*store\.logout\(\)/);
   assert.match(css, /\.avatar \{[^}]*width: 156rpx;[^}]*height: 156rpx;/);
   assert.doesNotMatch(css, /\.edit-pen \{[^}]*background:/);
   assert.doesNotMatch(css, /\.edit-pen \{[^}]*border:/);

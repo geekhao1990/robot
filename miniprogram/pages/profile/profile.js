@@ -326,8 +326,16 @@ Page({
     wx.navigateTo({ url: '/pages/order-center/order-center' });
   },
   onLogout() {
-    this.setData({ editingProfile: false });
-    wx.showModal({ title: '提示', content: '确定要退出登录吗？', success: (res) => { if (res.confirm) { store.logout(); this.onShow(); } } });
+    wx.showModal({
+      title: '提示',
+      content: '确定要退出登录吗？',
+      success: (res) => {
+        if (!res.confirm) return;
+        this.setData({ editingProfile: false });
+        store.logout();
+        this.onShow();
+      },
+    });
   },
   onProfileScroll(e) {
     this._currentScrollTop = Number(e.detail && e.detail.scrollTop) || 0;
