@@ -10,6 +10,7 @@ const { normalizeResourceLinks } = require('./resource-links');
 const { refreshDarkFundQuota } = require('./membership');
 const { ensureProfileSignature } = require('./profile-signature');
 const { migrateSettingsSecrets } = require('./secret-store');
+const { applyTeacherCoversToExisting } = require('./live-course-cover');
 
 const FILE = path.join(__dirname, '../data/db.json');
 let db = null;
@@ -153,6 +154,14 @@ function applyHostedAuthorAvatarMigration() {
   });
   db.contentMigrations.hostedAuthorAvatarsV1 = true;
   db.contentMigrations.hostedAuthorAvatarsV2 = true;
+  return true;
+}
+
+function applyTeacherCoverMigration() {
+  db.contentMigrations = db.contentMigrations || {};
+  if (db.contentMigrations.teacherCoversV1 === true) return false;
+  applyTeacherCoversToExisting(db);
+  db.contentMigrations.teacherCoversV1 = true;
   return true;
 }
 
@@ -623,11 +632,13 @@ async function load() {
   const settingsChanged = ensureSettings();
   const lifestyleChanged = applyLifestyleNotesMigration();
   const avatarChanged = applyHostedAuthorAvatarMigration();
+  const teacherCoverChanged = applyTeacherCoverMigration();
   const rankingChanged = applyDarkFundRankingChangePercentMigration();
   const secretsChanged = migrateSettingsSecrets(db);
   if (mysqlEnabled()) {
     await save();
-  } else if (contentChanged || settingsChanged || lifestyleChanged || avatarChanged || rankingChanged || secretsChanged || !fs.existsSync(FILE)) {
+  } else if (contentChanged || settingsChanged || lifestyleChanged || avatarChanged
+      || teacherCoverChanged || rankingChanged || secretsChanged || !fs.existsSync(FILE)) {
     save();
   }
   return db;

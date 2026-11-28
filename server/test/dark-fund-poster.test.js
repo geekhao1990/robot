@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { exactAmount, maskedAmount, posterMetrics } = require('../../miniprogram/utils/dark-fund-poster');
 
 test('share poster exposes exact 1-day dark fund and masks rolling totals', () => {
@@ -44,4 +46,14 @@ test('share poster reuses the exact numbers already rendered by the page bars', 
   });
   assert.equal(metrics.day1Text, '-7026.2万');
   assert.deepEqual(metrics.barTexts, ['-20941.9', '-7026.2', '27968.2']);
+});
+
+test('removed VIP and share-background images have no miniprogram references', () => {
+  const root = path.join(__dirname, '../../miniprogram');
+  const source = fs.readFileSync(path.join(root, 'pages/dark-funds-result/dark-funds-result.js'), 'utf8');
+  const config = fs.readFileSync(path.join(root, 'utils/config.js'), 'utf8');
+  assert.doesNotMatch(source, /dark-share-bg-v2/);
+  assert.doesNotMatch(config, /vipQr|vip-qr/);
+  assert.equal(fs.existsSync(path.join(root, 'images/dark-share-bg-v2.jpg')), false);
+  assert.equal(fs.existsSync(path.join(root, 'images/vip-qr.jpg')), false);
 });

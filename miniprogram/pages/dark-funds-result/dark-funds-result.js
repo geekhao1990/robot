@@ -557,13 +557,11 @@ Page({
           unitLabel: this.periodFlows.main.unitLabel,
           dayBars: this.periodFlows.main.dayBars,
         });
-        Promise.all([
-          this.loadPosterImage(canvas, ['/images/dark-share-bg-v2.jpg', '../../images/dark-share-bg-v2.jpg'], '分享图背景'),
-          withoutQr
-            ? Promise.resolve(null)
-            : this.loadPosterImage(canvas, ['/images/indicator-warehouse-mini-code.jpg', '../../images/indicator-warehouse-mini-code.jpg'], '小程序码'),
-        ]).then(([backgroundImage, qrImage]) => {
-          this.drawSharePoster(context, metrics, width, height, { backgroundImage, qrImage, withoutQr });
+        const qrRequest = withoutQr
+          ? Promise.resolve(null)
+          : this.loadPosterImage(canvas, ['/images/indicator-warehouse-mini-code.jpg', '../../images/indicator-warehouse-mini-code.jpg'], '小程序码');
+        qrRequest.then((qrImage) => {
+          this.drawSharePoster(context, metrics, width, height, { qrImage, withoutQr });
           wx.canvasToTempFilePath({
             canvas,
             width,
@@ -686,13 +684,32 @@ Page({
       context.restore();
     };
     const valueColor = (value) => Number(value) >= 0 ? '#ff4148' : '#00e4a8';
-    const imageRatio = assets.backgroundImage.width / assets.backgroundImage.height;
-    const targetRatio = width / height;
-    const sourceWidth = imageRatio > targetRatio ? assets.backgroundImage.height * targetRatio : assets.backgroundImage.width;
-    const sourceHeight = imageRatio > targetRatio ? assets.backgroundImage.height : assets.backgroundImage.width / targetRatio;
-    const sourceX = (assets.backgroundImage.width - sourceWidth) / 2;
-    const sourceY = (assets.backgroundImage.height - sourceHeight) / 2;
-    context.drawImage(assets.backgroundImage, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, width, height);
+    const background = context.createLinearGradient(0, 0, width, height);
+    background.addColorStop(0, '#111820');
+    background.addColorStop(.48, '#090d12');
+    background.addColorStop(1, '#16080b');
+    context.fillStyle = background;
+    context.fillRect(0, 0, width, height);
+    const redGlow = context.createRadialGradient(620, 70, 8, 620, 70, 430);
+    redGlow.addColorStop(0, 'rgba(225,32,43,.34)');
+    redGlow.addColorStop(1, 'rgba(225,32,43,0)');
+    context.fillStyle = redGlow;
+    context.fillRect(0, 0, width, height);
+    const greenGlow = context.createRadialGradient(70, 1180, 4, 70, 1180, 360);
+    greenGlow.addColorStop(0, 'rgba(0,217,158,.14)');
+    greenGlow.addColorStop(1, 'rgba(0,217,158,0)');
+    context.fillStyle = greenGlow;
+    context.fillRect(0, 0, width, height);
+    context.save();
+    context.strokeStyle = 'rgba(255,255,255,.035)';
+    context.lineWidth = 1;
+    for (let x = 46; x < width; x += 74) {
+      context.beginPath(); context.moveTo(x, 0); context.lineTo(x, height); context.stroke();
+    }
+    for (let y = 42; y < height; y += 74) {
+      context.beginPath(); context.moveTo(0, y); context.lineTo(width, y); context.stroke();
+    }
+    context.restore();
     const shade = context.createLinearGradient(0, 0, 0, height);
     shade.addColorStop(0, 'rgba(0,0,0,.12)'); shade.addColorStop(.42, 'rgba(0,0,0,.28)'); shade.addColorStop(1, 'rgba(0,0,0,.36)');
     context.fillStyle = shade; context.fillRect(0, 0, width, height);

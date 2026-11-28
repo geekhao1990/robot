@@ -25,6 +25,10 @@ const SURNAME = Object.freeze({
   '贵': 'guilaoshi.jpg',
   '胡': 'zhonghaolaoshi.jpg',
 });
+const LEGACY_COVER_FILES = Object.freeze({
+  'shenlaoshi.jpg': 'shenyunlong.jpg',
+});
+const COVER_RATIO = 540 / 960;
 const PUBLIC_BASE = String(process.env.PUBLIC_BASE_URL || 'https://app.nankaitechschool.com').replace(/\/+$/, '');
 const coverUrl = file => `${PUBLIC_BASE}/images/course-cover/${file}`;
 
@@ -50,8 +54,47 @@ function applyTeacherCover(item) {
   const cover = teacherCoverPath(item);
   if (!cover) return false;
   item.cover = cover;
-  item.coverRatio = 540 / 960;
+  item.coverRatio = COVER_RATIO;
   return true;
 }
 
-module.exports = { teacherCoverPath, applyTeacherCover };
+function upgradeLegacyTeacherCover(value) {
+  return String(value || '').replace(/\/([^/?#]+)(?=([?#]|$))/, (match, filename) => {
+    const current = LEGACY_COVER_FILES[filename.toLowerCase()];
+    return current ? `/${current}` : match;
+  });
+}
+
+function applyTeacherCoversToExisting(data) {
+  let changed = false;
+  for (const note of data?.notes || []) {
+    if (note.type !== 'live' && !Array.isArray(note.liveAnchors)) continue;
+    const cover = teacherCoverPath({ anchors: note.liveAnchors || [], title: note.title || '' })
+      || upgradeLegacyTeacherCover(note.cover || (note.images && note.images[0]));
+    if (!cover) continue;
+    if (note.cover !== cover || note.coverRatio !== COVER_RATIO
+        || !Array.isArray(note.images) || note.images[0] !== cover) {
+      note.cover = cover;
+      note.images = [cover];
+      note.coverRatio = COVER_RATIO;
+      changed = true;
+    }
+  }
+  for (const room of Object.values(data?.liveTableRooms || {})) {
+    const cover = teacherCoverPath(room) || upgradeLegacyTeacherCover(room.cover);
+    if (!cover) continue;
+    if (room.cover !== cover || room.coverRatio !== COVER_RATIO) {
+      room.cover = cover;
+      room.coverRatio = COVER_RATIO;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+module.exports = {
+  teacherCoverPath,
+  applyTeacherCover,
+  upgradeLegacyTeacherCover,
+  applyTeacherCoversToExisting,
+};

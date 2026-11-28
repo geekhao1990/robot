@@ -7,7 +7,7 @@ const { UPLOAD_DIR, detectedImageType, imageDimensions, normalizeImageBytes } = 
 const { isLiveCourse, courseTitle, courseContent, courseState, today } = require('./live-course');
 const { inReplayWindow, coursePriority, listedReplay, replayFallback } = require('./replay-schedule');
 const { parseReplayLink, validPoster } = require('./live-table-link');
-const { applyTeacherCover } = require('./live-course-cover');
+const { applyTeacherCover, applyTeacherCoversToExisting } = require('./live-course-cover');
 let timer, running = false;
 let lastReplayCheck = 0;
 const REPLAY_CHECK_MS = 3 * 60000;
@@ -242,26 +242,7 @@ function admitExistingReplays(data, now = Date.now()) {
   return changed;
 }
 function applyLocalCoversToExisting(data) {
-  let changed = false;
-  for (const note of data.notes || []) {
-    if (!isLiveCourse(note)) continue;
-    const room = Object.values(data.liveTableRooms || {}).find(item => item.noteId === note.id);
-    const source = { anchors: note.liveAnchors || room?.anchors || [], title: note.title || room?.title || '' };
-    if (!applyTeacherCover(source)) continue;
-    if (note.cover !== source.cover || note.coverRatio !== source.coverRatio
-        || !Array.isArray(note.images) || note.images[0] !== source.cover) {
-      note.cover = source.cover;
-      note.images = [source.cover];
-      note.coverRatio = source.coverRatio;
-      changed = true;
-    }
-    if (room && (room.cover !== source.cover || room.coverRatio !== source.coverRatio)) {
-      room.cover = source.cover;
-      room.coverRatio = source.coverRatio;
-      changed = true;
-    }
-  }
-  return changed;
+  return applyTeacherCoversToExisting(data);
 }
 function applyItems(data, items, now = Date.now()) {
   if (data.settings?.reviewModeEnabled === true) return {created:0,updated:0,skipped:items.length,total:items.length,paused:true};

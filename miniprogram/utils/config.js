@@ -15,8 +15,6 @@ module.exports = {
   baseUrl: 'https://app.nankaitechschool.com',
   // 开通会员的企业微信联系方式（展示用）
   vipContact,
-  // 企业微信二维码图片（本地资源，真机/开发者工具均可显示）
-  vipQr: '/images/vip-qr.jpg',
   // 本地预览兜底：红色加号打开的指定笔记。
   featuredNoteId: 'n3',
   // 后台不可用时的广告兜底状态；默认关闭，避免未配置广告位时阻塞领取。
