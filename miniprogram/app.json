@@ -4,7 +4,6 @@
     "pages/detail/detail",
     "pages/gold-finger/gold-finger",
     "pages/search/search",
-    "pages/agent/agent",
     "pages/tonghua-hot/tonghua-hot",
     "pages/tutorials/tutorials",
     "pages/market-board/market-board",
@@ -36,8 +35,8 @@
         "text": "首页"
       },
       {
-        "pagePath": "pages/agent/agent",
-        "text": "AI 助手"
+        "pagePath": "pages/tutorials/tutorials",
+        "text": "怎么用"
       },
       {
         "pagePath": "pages/message-center/message-center",

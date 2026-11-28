@@ -25,7 +25,6 @@
         <view class="result-watch-actions">
           <view class="result-market-state {{result.sessionLabel === '盘中' ? 'intraday' : ''}}"><view class="result-market-dot" />{{result.sessionLabel}}</view>
           <button size="mini" class="result-watch-button {{watchlistSaved ? 'saved' : ''}}" bindtap="toggleWatchlist" disabled="{{watchlistSaving}}">{{watchlistSaved ? '★ 已自选' : '＋ 加自选'}}</button>
-          <button class="hero-poster-button" data-no-qr="true" bindtap="generateSharePoster">生成分享图</button>
         </view>
       </view>
       <view class="hero-meta-row">

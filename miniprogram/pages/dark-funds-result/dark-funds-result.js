@@ -253,10 +253,12 @@ Page({
         wx.showToast({ title: '金手指入口暂未开放', icon: 'none' });
         return;
       }
-      const user = store.getUser();
-      const exempt = require('../../utils/access-policy').rewardedAdExempt(user);
+      if (!await require('../../utils/paid-access').ensureAccess('gold') || this._unloaded) return;
       const adUnitId = typeof settings.goldRewardedVideoAdUnitId === 'string'
         ? settings.goldRewardedVideoAdUnitId : config.goldRewardedVideoAdUnitId;
+      const user = await store.syncMe();
+      if (this._unloaded) return;
+      const exempt = require('../../utils/access-policy').rewardedAdExempt(user);
       this.goldPreviewAd = exempt ? null : showRewardedPreview(wx, adUnitId);
       const status = exempt ? 'completed' : await this.goldPreviewAd.promise;
       this.goldPreviewAd = null;

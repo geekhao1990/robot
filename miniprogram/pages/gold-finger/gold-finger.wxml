@@ -7,87 +7,52 @@
     </view>
   </view>
 
-  <page-refresher id="page-refresher" top="{{headerHeight}}" bindrefresh="onUnifiedRefresh" background="#f6f7f9">
-    <view class="body {{accessLocked ? 'gold-content-locked' : ''}}">
-      <view wx:if="{{loading}}" class="state-box gold-preparing-copy">数据和图表正在准备中...</view>
+  <page-refresher id="page-refresher" top="{{headerHeight}}" bindrefresh="onUnifiedRefresh" background="#f6f3ee">
+  <view class="body {{accessLocked ? 'gold-content-locked' : ''}}">
+    <view wx:if="{{loading}}" class="state-box">
+      <view class="loading-dot"></view>
+      <view>正在加载数据...</view>
+    </view>
 
-      <view wx:elif="{{!record}}" class="state-box empty">
-        <view class="empty-icon">—</view>
-        <view class="empty-title">今日数据正在更新</view>
-        <view class="empty-sub">请稍后再来查看</view>
+    <view wx:elif="{{!record}}" class="state-box empty">
+      <view class="empty-icon">—</view>
+      <view class="empty-title">今日数据正在更新</view>
+      <view class="empty-sub">请稍后再来查看</view>
+    </view>
+
+    <block wx:else>
+      <swiper wx:if="{{banners.length}}" class="banner-swiper" indicator-dots="{{banners.length > 1}}" autoplay="{{banners.length > 1}}" interval="4000" duration="450" circular="{{banners.length > 1}}">
+        <swiper-item wx:for="{{banners}}" wx:key="id">
+          <image class="banner-image" src="{{item.image}}" mode="aspectFill" data-id="{{item.noteId}}" bindtap="goBannerNote" />
+        </swiper-item>
+      </swiper>
+
+      <view class="history-card">
+        <view class="history-title-row">
+          <view class="history-title">点金历史</view>
+          <view class="history-info" bindtap="showHistoryInfo" role="button" aria-label="点金历史说明"><view class="one-day-info-glyph"><view class="one-day-info-dot"></view><view class="one-day-info-stem"></view></view></view>
+        </view>
+        <template is="gold-finger-table" data="{{records: records}}" />
+        <view wx:if="{{hasMoreHistory || historyExpanded}}" class="history-more">
+          <view wx:if="{{historyLoading}}">加载中...</view>
+          <view wx:elif="{{!historyExpanded}}" bindtap="loadMoreHistory">查看更多历史</view>
+          <view wx:else class="history-pagination">
+            <text class="history-page-button {{historyPage <= 1 ? 'disabled' : ''}}" data-page="{{historyPage - 1}}" bindtap="changeHistoryPage">上一页</text>
+            <text class="history-page-number">第 {{historyPage}} / {{historyTotalPages}} 页</text>
+            <text class="history-page-button {{historyPage >= historyTotalPages ? 'disabled' : ''}}" data-page="{{historyPage + 1}}" bindtap="changeHistoryPage">下一页</text>
+          </view>
+        </view>
       </view>
 
-      <block wx:else>
-        <swiper wx:if="{{banners.length}}" class="banner-swiper" indicator-dots="{{banners.length > 1}}" autoplay="{{banners.length > 1}}" interval="4000" duration="450" circular="{{banners.length > 1}}">
-          <swiper-item wx:for="{{banners}}" wx:key="id">
-            <image class="banner-image" src="{{item.image}}" mode="aspectFill" data-id="{{item.noteId}}" bindtap="goBannerNote" />
-          </swiper-item>
-        </swiper>
-
-        <view class="share-card" bindtap="shareGoldPoster" role="button" aria-label="查看点金分享图">
-          <view>
-            <view class="share-card-title">点金分享图</view>
-            <view class="share-card-copy">查看今日海报，长按图片可保存或转发</view>
-          </view>
-          <view class="share-card-action">{{goldShareLoading ? '加载中…' : '查看 ›'}}</view>
-        </view>
-
-        <view class="history-card">
-          <view class="history-title-row">
-            <view class="history-title">点金历史</view>
-            <view class="history-info" bindtap="showHistoryInfo" role="button" aria-label="点金历史说明">
-              <view class="one-day-info-glyph">
-                <view class="one-day-info-dot"></view>
-                <view class="one-day-info-stem"></view>
-              </view>
-            </view>
-          </view>
-          <template is="gold-finger-table" data="{{records: records}}" />
-          <view wx:if="{{hasMoreHistory || historyExpanded}}" class="history-more">
-            <view wx:if="{{historyLoading}}">加载中...</view>
-            <view wx:elif="{{!historyExpanded}}" bindtap="loadMoreHistory">查看更多历史</view>
-            <view wx:else class="history-pagination">
-              <text class="history-page-button {{historyPage <= 1 ? 'disabled' : ''}}" data-page="{{historyPage - 1}}" bindtap="changeHistoryPage">上一页</text>
-              <text class="history-page-number">第 {{historyPage}} / {{historyTotalPages}} 页</text>
-              <text class="history-page-button {{historyPage >= historyTotalPages ? 'disabled' : ''}}" data-page="{{historyPage + 1}}" bindtap="changeHistoryPage">下一页</text>
-            </view>
-          </view>
-        </view>
-      </block>
-
+    </block>
       <view wx:if="{{marketLoading && !marketCards.length}}" class="market-state">正在加载市场数据…</view>
       <view wx:if="{{marketError}}" class="market-state" bindtap="loadMarket">{{marketError}}</view>
       <market-chart wx:for="{{marketCards}}" wx:key="key" chart="{{item}}" bindpainted="onChartPainted" />
 
       <view class="disclaimer">数据来自互联网，仅供参考不构成投资建议</view>
-      <module-links id="module-shortcuts" current="gold" />
-    </view>
+    <module-links current="gold" />
+  </view>
   </page-refresher>
 </view>
-
-<view wx:if="{{accessLocked}}" class="gold-access-gate" style="top:{{headerHeight}}px">
-  <text wx:if="{{!entryAdNotice}}">数据和图表正在准备中...</text>
-  <view wx:if="{{rewardedAdRetryVisible}}" class="entry-ad-retry">
-    <text>广告未播放完成，暂时无法查看</text>
-    <button bindtap="retryGoldEntryAd">重新观看</button>
-  </view>
-</view>
-
-<view wx:if="{{entryAdNotice}}" class="entry-ad-mask">
-  <view class="entry-ad-dialog" aria-role="dialog">
-    <view class="entry-ad-title">数据和图表正在准备中</view>
-    <view class="entry-ad-message">将先播放一段广告，烦请您稍等片刻。</view>
-    <button class="entry-ad-confirm" bindtap="confirmEntryAd">确定</button>
-  </view>
-</view>
-
-<view wx:if="{{goldShareVisible}}" class="share-mask" bindtap="closeGoldShare" catchtouchmove="noop">
-  <view class="share-sheet" catchtap="noop">
-    <view class="share-sheet-title">点金分享图{{goldShareDate ? ' · ' + goldShareDate : ''}}</view>
-    <image class="share-sheet-image" src="{{goldShareImage}}" mode="widthFix" bindtap="previewGoldShare" show-menu-by-longpress />
-    <view class="share-sheet-tip">点击放大，或长按图片保存</view>
-    <button class="share-sheet-close" bindtap="closeGoldShare">关闭</button>
-  </view>
-</view>
-
+<view wx:if="{{accessLocked}}" class="gold-access-gate" style="top:{{headerHeight}}px">正在准备数据和图表…</view>
 <persistent-tab-bar />

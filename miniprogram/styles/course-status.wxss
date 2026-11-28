@@ -4,4 +4,6 @@
 .course-status.recording { background: #df3b38; }
 .course-status.replay { background: #138658; }
 .course-status.processing { color: #865000; background: #ffedb9; }
+.course-status.free { color: #bd1457; background: #ffe4ed; }
+.course-status[class*="teacher-"] { color: #4b5b78; background: #edf1f8; font-weight: 500; }
 .course-status.waiting, .course-status.ended { color: #4c5d73; background: #e9eef5; }

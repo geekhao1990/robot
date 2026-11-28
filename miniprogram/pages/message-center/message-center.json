@@ -1,8 +1,10 @@
 {
-  "navigationBarTitleText": "消息中心",
+  "navigationBarTitleText": "通知",
   "navigationBarBackgroundColor": "#ffffff",
   "navigationBarTextStyle": "black",
   "enablePullDownRefresh": false,
+  "backgroundTextStyle": "dark",
+  "backgroundColor": "#ffffff",
   "usingComponents": {
     "page-refresher": "/components/page-refresher/index"
   }

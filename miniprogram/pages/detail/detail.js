@@ -2,23 +2,14 @@ const api = require('../../utils/api');
 const store = require('../../utils/store');
 const config = require('../../utils/config');
 const { confirmPurchase } = require('../../utils/payment-ui');
-const { formatCount, fromNow, toast, noteAuthorAvatar, normalizeLiveTags } = require('../../utils/util');
+const { formatCount, fromNow, toast, noteAuthorAvatar } = require('../../utils/util');
 const { usesNoteImagePreload, cachedNoteImage, forgetNoteImage } = require('../../utils/note-image-preload');
 const RISK_DISCLAIMER = '数据来自交易所和互联网公开数据，由本人整理发布，不构成投资建议';
-const LIVE_RISK_DISCLAIMER = '直播及回放内容仅供学习交流，不构成任何投资建议或收益承诺，请理性判断，投资有风险，决策需谨慎。';
 
 function detailImageHeight(width, height) {
   if (!Number(width) || !Number(height)) return 750;
   const ratio = Math.max(0.65, Math.min(Number(height) / Number(width), 1.5));
   return Math.round(750 * ratio);
-}
-
-function detailRoute(noteId, options = {}) {
-  const query = Object.keys(options)
-    .filter((key) => key !== 'redirect' && options[key] !== undefined && options[key] !== null)
-    .map((key) => `${encodeURIComponent(key)}=${encodeURIComponent(String(options[key]))}`);
-  if (!query.some((item) => item.startsWith('id='))) query.unshift(`id=${encodeURIComponent(noteId)}`);
-  return `/pages/detail/detail?${query.join('&')}`;
 }
 
 function isPrivateDarkFundNote(note) {
@@ -109,7 +100,6 @@ Page({
     resourceOptions: [],
     resourceClaiming: false,
     pageRenderLoading: true,
-    loadError: false,
   },
 
   onLoad(options) {
@@ -132,7 +122,6 @@ Page({
       setTimeout(() => this.goBack(), 600);
       return;
     }
-    this._detailRedirectUrl = detailRoute(this.noteId, options);
     this.loadInviteCode();
     this.loadNote();
   },
@@ -191,17 +180,6 @@ Page({
         return toast('笔记不存在');
       }
       let content = String(note.content || '').replace(/\s+$/, '');
-      const isLiveCourse = note.isLiveCourse === true || note.type === 'live' || note.category === '直播课';
-      const riskDisclaimer = isLiveCourse && content.indexOf(LIVE_RISK_DISCLAIMER) < 0
-        ? `风险提示与免责声明：${LIVE_RISK_DISCLAIMER}`
-        : note.riskDisclaimerEnabled && !isLiveCourse && content.indexOf(RISK_DISCLAIMER) < 0
-          ? RISK_DISCLAIMER
-          : '';
-      const normalizedNote = {
-        ...note,
-        liveTags: normalizeLiveTags(note.liveTags),
-        displayContent: `${content}${content && riskDisclaimer ? '\n\n' : ''}${riskDisclaimer}`,
-      };
       const darkFundNote = isDarkFundNote(note);
       const fastNoteImages = usesNoteImagePreload(note);
       const images = note.images || [];
@@ -210,13 +188,16 @@ Page({
       this._pageImageExpected = new Set(pageImageIndexes);
       this._pageImageSettled = new Set();
       this._pageImageErrorShown = false;
+      note.displayContent = note.riskDisclaimerEnabled
+        ? `${content}${content ? '\n\n' : ''}${RISK_DISCLAIMER}`
+        : content;
       const authorId = note.authorId || (note.author && note.author.id);
       const user = store.getUser();
       const isOwnNote = !!(user && authorId && user.id === authorId);
       const canShareNote = !isPrivateDarkFundNote(note);
       this._imageRatios = {};
       this.setData({
-        note: normalizedNote,
+        note,
         authorAvatar: noteAuthorAvatar(note.author && note.author.avatar),
         current: 0,
         swiperHeight: detailImageHeight(1, note.coverRatio || 1.3),
@@ -233,7 +214,6 @@ Page({
         isOwnNote,
         followed: !isOwnNote && store.isFollowed(authorId),
         pageRenderLoading: !fastNoteImages && pageImageIndexes.length > 0,
-        loadError: false,
       }, () => {
         if (!canShareNote && wx.hideShareMenu) {
           wx.hideShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
@@ -248,14 +228,13 @@ Page({
       this.setData({ pageRenderLoading: false });
       this.finishGoldTabLoading();
       const code = err && err.statusCode;
-      if (code === 401) return this.requireLogin();
-      this.setData({ loadError: true });
+      wx.showModal({
+        title: code === 401 ? '请先登录' : '加载失败',
+        content: code === 401 ? '登录后才能查看内容。' : '内容暂时无法加载，请稍后重试。',
+        showCancel: false,
+        success: () => { if (code === 401) this.requireLogin(); },
+      });
     });
-  },
-
-  retryLoadNote() {
-    this.setData({ loadError: false });
-    this.loadNote();
   },
 
   onDetailImageLoad(e) {
@@ -625,11 +604,6 @@ Page({
   requireLogin() {
     if (this._loginRedirected) return;
     this._loginRedirected = true;
-    const redirectUrl = this._detailRedirectUrl || detailRoute(this.noteId);
-    const loginUrl = `/pages/login/login?redirect=${encodeURIComponent(redirectUrl)}`;
-    wx.redirectTo({
-      url: loginUrl,
-      fail: () => wx.navigateTo({ url: loginUrl }),
-    });
+    wx.navigateTo({ url: '/pages/login/login' });
   },
 });

@@ -19,6 +19,7 @@
       <swiper class="swiper" style="height: {{swiperHeight}}rpx;" bindchange="onSwiperChange" circular="{{false}}">
         <swiper-item wx:for="{{note.images}}" wx:key="*this">
           <view class="swiper-stage">
+            <image wx:if="{{!fastNoteImages}}" class="swiper-bg" src="{{item}}" mode="aspectFill" />
             <image class="swiper-img" src="{{imageSources[index]}}" data-src="{{imageSources[index]}}" mode="aspectFit" bindload="onDetailImageLoad" binderror="onPageImageError" bindtap="onNoteImageTap" data-index="{{index}}" data-url="{{item}}" />
           </view>
         </swiper-item>
@@ -29,7 +30,7 @@
     </view>
     <view class="article {{isDarkFundNote ? 'dark-article' : ''}}">
       <view class="title">{{note.title}}</view>
-      <view wx:if="{{note.liveTags.length}}" class="course-status-row"><text wx:for="{{note.liveTags}}" wx:key="key" class="course-status {{item.key}} {{item.isTeacher ? 'teacher' : ''}}">{{item.label}}</text></view>
+      <view wx:if="{{note.liveTags.length}}" class="course-status-row"><text wx:for="{{note.liveTags}}" wx:key="key" class="course-status {{item.key}}">{{item.label}}</text></view>
       <block wx:if="{{isDarkFundNote}}">
         <view wx:if="{{darkParagraphs[0]}}" class="dark-paragraph">{{darkParagraphs[0]}}</view>
         <image wx:if="{{note.images[0]}}" class="dark-article-image" src="{{imageSources[0]}}" data-src="{{imageSources[0]}}" mode="widthFix" bindload="onPageImageLoad" binderror="onPageImageError" bindtap="onNoteImageTap" data-index="0" data-url="{{note.images[0]}}" />
@@ -67,11 +68,6 @@
     <module-links wx:if="{{note.isLiveCourse || isDarkFundNote}}" current="{{note.isLiveCourse ? 'video' : 'dark'}}" />
     <view class="detail-bottom-spacer"></view>
   </scroll-view>
-</view>
-<view wx:elif="{{loadError}}" class="load-error-page">
-  <view class="load-error-title">内容暂时无法加载</view>
-  <view class="load-error-copy">请检查网络后重试</view>
-  <button class="load-error-retry" bindtap="retryLoadNote">重新加载</button>
 </view>
 <view wx:else class="placeholder"></view>
 

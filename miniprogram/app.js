@@ -28,12 +28,19 @@ App({
     store.startReactionSync();
     store.captureInvite(options);
     this.globalData.userInfo = store.getUser();
+    if (store.isLogin()) {
+      this._lastUserSyncAt = Date.now();
+      store.syncMe().then((user) => {
+        this.globalData.userInfo = user;
+      });
+    }
   },
 
   onShow(options) {
     store.captureInvite(options);
     store.flushReactions(false);
-    if (store.isLogin()) {
+    if (store.isLogin() && (!this._lastUserSyncAt || Date.now() - this._lastUserSyncAt > 60 * 1000)) {
+      this._lastUserSyncAt = Date.now();
       store.syncMe().then((user) => {
         this.globalData.userInfo = user;
       });

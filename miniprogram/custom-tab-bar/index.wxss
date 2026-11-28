@@ -1,5 +1,3 @@
-@import "../styles/customer-service.wxss";
-@import "../styles/gift-card.wxss";
 :host { display: block; }
 .tab-bar {
   position: fixed;

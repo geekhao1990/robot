@@ -8,12 +8,12 @@ const avatar = (n) => `https://app.nankaitechschool.com/assets/avatars/author-${
 
 // ---------------- 用户 ----------------
 const users = [
-  { id: 'u1', name: '旅行的猫', avatar: avatar(11), desc: '世界那么大，我想去看看 🌍', fans: 12800, follows: 231, likes: 98000 },
-  { id: 'u2', name: '美食研究所', avatar: avatar(12), desc: '一个爱做饭的程序员', fans: 45600, follows: 88, likes: 320000 },
-  { id: 'u3', name: '穿搭日记', avatar: avatar(5), desc: '记录每天的小确幸', fans: 8900, follows: 412, likes: 56000 },
-  { id: 'u4', name: '健身搭子', avatar: avatar(15), desc: '自律给我自由 💪', fans: 23400, follows: 56, likes: 145000 },
-  { id: 'u5', name: '家居灵感', avatar: avatar(20), desc: '把日子过成诗', fans: 67200, follows: 120, likes: 480000 },
-  { id: 'u6', name: '数码控小李', avatar: avatar(33), desc: '只聊真实体验', fans: 34500, follows: 67, likes: 210000 },
+  { id: 'u1', name: '旅行的猫', avatar: avatar(11), desc: '世界那么大，我想去看看 🌍', follows: 231, likes: 98000 },
+  { id: 'u2', name: '美食研究所', avatar: avatar(12), desc: '一个爱做饭的程序员', follows: 88, likes: 320000 },
+  { id: 'u3', name: '穿搭日记', avatar: avatar(5), desc: '记录每天的小确幸', follows: 412, likes: 56000 },
+  { id: 'u4', name: '健身搭子', avatar: avatar(15), desc: '自律给我自由 💪', follows: 56, likes: 145000 },
+  { id: 'u5', name: '家居灵感', avatar: avatar(20), desc: '把日子过成诗', follows: 120, likes: 480000 },
+  { id: 'u6', name: '数码控小李', avatar: avatar(33), desc: '只聊真实体验', follows: 67, likes: 210000 },
 ];
 
 const userMap = {};
@@ -143,45 +143,6 @@ notes.forEach((n) => (noteMap[n.id] = n));
 const categories = ['资料', '课程', '金手指', '广告'];
 const hotSearch = ['多巴胺穿搭', 'citywalk', '露营', '美拉德', '特种兵旅行', '抄作业', '平价好物', '减脂餐'];
 
-// ---------------- 消息：通知（赞/收藏/关注） ----------------
-const notifications = [
-  { id: 'm1', type: 'like', userId: 'u3', noteId: 'n1', text: '赞了你的笔记', time: 0.2 },
-  { id: 'm2', type: 'collect', userId: 'u4', noteId: 'n1', text: '收藏了你的笔记', time: 0.5 },
-  { id: 'm4', type: 'follow', userId: 'u5', text: '关注了你', time: 2 },
-  { id: 'm5', type: 'like', userId: 'u6', noteId: 'n5', text: '赞了你的笔记', time: 3 },
-  { id: 'm6', type: 'like', userId: 'u2', noteId: 'n1', text: '赞了你的笔记', time: 5 },
-  { id: 'm7', type: 'collect', userId: 'u1', noteId: 'n5', text: '收藏了你的笔记', time: 8 },
-  { id: 'm8', type: 'follow', userId: 'u6', text: '关注了你', time: 26 },
-];
-
-// ---------------- 消息：私信会话 ----------------
-const conversations = [
-  {
-    id: 'c1', userId: 'u2', unread: 2, time: 0.1,
-    messages: [
-      { fromMe: false, text: '在吗？看到你那篇早餐笔记啦', time: 1 },
-      { fromMe: true, text: '在的～有什么问题嘛', time: 0.8 },
-      { fromMe: false, text: '请问那个燕麦奶是哪个牌子的呀', time: 0.3 },
-      { fromMe: false, text: '想自己也试试 😋', time: 0.1 },
-    ],
-  },
-  {
-    id: 'c2', userId: 'u3', unread: 0, time: 2,
-    messages: [
-      { fromMe: false, text: '你的穿搭真好看！求链接～', time: 5 },
-      { fromMe: true, text: '已经私你啦，记得查收', time: 2 },
-    ],
-  },
-  {
-    id: 'c3', userId: 'u5', unread: 1, time: 24,
-    messages: [
-      { fromMe: false, text: '改造那期的落地灯能分享下吗', time: 26 },
-      { fromMe: true, text: '可以呀，我整理下发你', time: 25 },
-      { fromMe: false, text: '太感谢啦 🥰', time: 24 },
-    ],
-  },
-];
-
 module.exports = {
   users,
   userMap,
@@ -189,6 +150,4 @@ module.exports = {
   noteMap,
   categories,
   hotSearch,
-  notifications,
-  conversations,
 };

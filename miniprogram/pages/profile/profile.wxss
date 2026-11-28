@@ -1,5 +1,4 @@
 @import "../../styles/customer-service.wxss";
-@import "../../styles/gift-card.wxss";
 .profile-scroll { position: fixed; top: 0; right: 0; bottom: 0; left: 0; }
 .page {
   min-height: 100vh;
@@ -139,24 +138,21 @@
 .editor-readonly { flex: 1; min-width: 0; color: #888; font-size: 27rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .editor-copy { flex: 0 0 auto; padding: 14rpx 0 14rpx 24rpx; color: #ff2058; font-size: 26rpx; }
 .editor-web-tip { padding-top: 16rpx; color: #999; font-size: 20rpx; line-height: 1.5; word-break: break-all; }
-.editor-actions { display: flex; align-items: center; gap: 14rpx; margin-top: 28rpx; }
+.editor-actions { display: flex; gap: 18rpx; margin-top: 28rpx; }
 .editor-button { display: flex; flex: 1; align-items: center; justify-content: center; height: 72rpx; border-radius: 999rpx; font-size: 27rpx; }
 .editor-button.cancel { color: #666; background: #f5f5f5; }
 .editor-button.save { color: #fff; background: #ff2058; }
 .editor-logout {
   display: flex;
-  flex: 0 0 142rpx;
   align-items: center;
   justify-content: center;
-  width: 142rpx;
-  height: 58rpx;
-  margin: 0;
-  padding: 0 12rpx;
+  width: 100%;
+  height: 72rpx;
+  margin: 20rpx 0 0;
   color: #d9363e;
-  font-size: 22rpx;
+  font-size: 26rpx;
   line-height: normal;
-  background: #fff5f6;
-  border: 1rpx solid #ffd7db;
+  background: #fff1f2;
   border-radius: 999rpx;
 }
 .editor-logout::after { border: 0; }
@@ -331,6 +327,16 @@
   flex: 1;
   width: 0;
 }
+.gift-mask { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1200; display: flex; align-items: flex-end; background: rgba(0,0,0,.45); }
+.gift-panel { width: 100%; margin-bottom: calc(120rpx + env(safe-area-inset-bottom)); padding: 34rpx 30rpx 24rpx; box-sizing: border-box; background: #fff; border-radius: 30rpx 30rpx 0 0; }
+.gift-panel-head { display: flex; align-items: flex-start; justify-content: space-between; }
+.gift-close { display: flex; align-items: center; justify-content: center; width: 56rpx; height: 56rpx; color: #999; font-size: 46rpx; line-height: 1; }
+.gift-title { font-size: 30rpx; font-weight: 600; color: #333; }
+.gift-description { margin-top: 10rpx; font-size: 24rpx; color: #888; }
+.gift-input-row { display: flex; align-items: center; margin-top: 22rpx; }
+.gift-input { flex: 1; min-width: 0; height: 80rpx; padding: 0 18rpx; border-radius: 12rpx; background: #f6f6f6; font-size: 24rpx; }
+.gift-redeem { flex: 0 0 120rpx; margin: 0 0 0 16rpx; padding: 0; height: 80rpx; line-height: 80rpx; background: #ff2058; color: white; font-size: 26rpx; border-radius: 12rpx; }
+.gift-redeem::after { border: none; }
 .function-scroll { width: 100%; margin-bottom: 12rpx; background: #fff; }
 .function-grid { display: flex; flex-wrap: nowrap; padding: 16rpx 12rpx 12rpx; }
 .function-item { display: flex; flex: 0 0 16.666666%; min-width: 0; flex-direction: column; align-items: center; padding: 16rpx 0 8rpx; box-sizing: border-box; }

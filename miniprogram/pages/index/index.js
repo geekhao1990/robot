@@ -2,21 +2,18 @@ const api = require('../../utils/api');
 const store = require('../../utils/store');
 const { refreshTabBar } = require('../../utils/util');
 
-const BASE_NAV_TABS = [
-  { key: 'following', label: '关注' },
-  { key: 'discover', label: '发现' },
-  { key: 'live', label: '直播课' },
-];
-
 Page({
   data: {
     statusBarHeight: 20,
     navBarHeight: 44,
     searchBarHeight: 52,
     headerHeight: 116,
-    navTabs: BASE_NAV_TABS,
+    navTabs: [
+      { key: 'following', label: '关注' },
+      { key: 'discover', label: '发现' },
+      { key: 'live', label: '直播课' },
+    ],
     tab: 'discover',
-    reviewModeEnabled: false,
     liveFilter: 'all',
     liveFilters: [],
     liveFiltersExpanded: true,
@@ -43,12 +40,12 @@ Page({
       headerHeight: statusBarHeight + navBarHeight + this.data.searchBarHeight,
     });
 
-    this.refreshCourseMode().finally(() => this.loadFeed(true));
+    this.loadFeed(true);
   },
 
   onShow() {
     refreshTabBar(this, 0);
-    this.refreshCourseMode();
+    if (this.consumeFeedIntent()) { this._hasShown = true; return; }
     if (this._returningFromDetail) {
       this._returningFromDetail = false;
       return;
@@ -71,74 +68,23 @@ Page({
     }
   },
 
-  onHide() {
-    this._courseModeSequence = (this._courseModeSequence || 0) + 1;
-  },
-
-  applyModuleSettings(settings = {}) {
-    const reviewModeEnabled = settings.reviewModeEnabled === true;
-    const navTabs = reviewModeEnabled ? BASE_NAV_TABS.slice(0, 2) : BASE_NAV_TABS;
-    const leavingLive = reviewModeEnabled && this.data.tab === 'live';
-    this._liveCoursesVisible = !reviewModeEnabled;
-    this.setData({
-      reviewModeEnabled,
-      navTabs,
-      ...(leavingLive ? {
-        tab: 'discover',
-        page: 1,
-        hasMore: true,
-        left: [],
-        right: [],
-        leftH: 0,
-        rightH: 0,
-        liveFilters: [],
-      } : {}),
-    });
-    return leavingLive;
-  },
-
-  refreshCourseMode() {
-    const sequence = this._courseModeSequence = (this._courseModeSequence || 0) + 1;
-    return api.getAppSettings().then((settings) => {
-      if (sequence !== this._courseModeSequence) return;
-      this.applyModuleSettings(settings || {});
-      this.consumeFeedIntent(false);
-    }).catch(() => {});
-  },
-
-  consumeFeedIntent(load = true) {
-    const app = getApp();
-    const pendingTab = app.globalData.pendingFeedTab;
-    const pendingFilter = app.globalData.pendingLiveFilter;
-    if (pendingTab !== 'live') return false;
-    if (!this._liveCoursesVisible) {
-      if (this._liveCoursesVisible === false) {
-        delete app.globalData.pendingFeedTab;
-        delete app.globalData.pendingLiveFilter;
-      }
-      return false;
-    }
-    delete app.globalData.pendingFeedTab;
-    delete app.globalData.pendingLiveFilter;
-    this.setData({
-      tab: 'live',
-      liveFilter: pendingFilter || 'all',
-      page: 1,
-      hasMore: true,
-      left: [],
-      right: [],
-      leftH: 0,
-      rightH: 0,
-      feedScrollTop: 0,
-    });
-    if (load) this.loadFeed(true);
-    return false;
-  },
-
   ensureAccess() {
     if (store.isLogin()) return true;
     wx.navigateTo({ url: '/pages/login/login' });
     return false;
+  },
+  consumeFeedIntent() {
+    const app = getApp();
+    const tab = app.globalData.pendingFeedTab;
+    if (!['live', 'discover'].includes(tab)) return false;
+    delete app.globalData.pendingFeedTab;
+    const liveFilter = tab === 'live' && app.globalData.pendingLiveFilter === 'free' ? 'free' : 'all';
+    delete app.globalData.pendingLiveFilter;
+    this._feedIntentVersion = (this._feedIntentVersion || 0) + 1;
+    this._returningFromDetail = false;
+    this.setData({ tab, liveFilter, page: 1, hasMore: true, feedScrollTop: 0, left: [], right: [] });
+    this.loadFeed(true);
+    return true;
   },
 
   // 以 store 为准，刷新当前卡片的点赞状态与数量
@@ -183,9 +129,9 @@ Page({
     this.setData({ loading: true });
     const page = reset ? 1 : this.data.page;
 
-    const tab=this.data.tab, filter=this.data.liveFilter;
+    const tab=this.data.tab, filter=this.data.liveFilter, intentVersion=this._feedIntentVersion || 0;
     api.getFeed({ tab, page, size: 8, filter }).then((res) => {
-      if(tab!==this.data.tab || filter!==this.data.liveFilter) { this.setData({loading:false}); return this.loadFeed(true); }
+      if(tab!==this.data.tab || filter!==this.data.liveFilter || intentVersion !== (this._feedIntentVersion || 0)) { this.setData({loading:false}); return this.loadFeed(true); }
       this.distribute(res.list, reset);
       this.setData({
         page: page + 1,
@@ -196,6 +142,7 @@ Page({
       });
       this.finishRefresh();
     }).catch((err) => {
+      if (intentVersion !== (this._feedIntentVersion || 0)) { this.setData({ loading: false }); return this.loadFeed(true); }
       this.setData({ loading: false, emptyText: '加载失败，请稍后重试' });
       this.finishRefresh();
       if (err && err.statusCode === 401) this.ensureAccess();
@@ -210,22 +157,6 @@ Page({
   onTabChange(e) {
     const tab = e.currentTarget.dataset.tab;
     if (tab === this.data.tab) return;
-    if (tab === 'live' && this.data.reviewModeEnabled) {
-      this.setData({ tab: 'live' });
-      this.loadFeed(true);
-      this.setData({
-        tab: 'discover',
-        page: 1,
-        hasMore: true,
-        left: [],
-        right: [],
-        leftH: 0,
-        rightH: 0,
-        liveFilters: [],
-      });
-      this.loadFeed(true);
-      return;
-    }
     if (tab === 'following' && !store.isLogin()) {
       wx.navigateTo({ url: '/pages/login/login' });
       return;

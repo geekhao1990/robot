@@ -1,5 +1,4 @@
 <import src="../../templates/customer-service.wxml" />
-<import src="../../templates/gift-card.wxml" />
 <scroll-view
   class="profile-scroll"
   scroll-y
@@ -57,8 +56,8 @@
       <view class="editor-actions">
         <button class="editor-button cancel" bindtap="closeProfileEditor">取消</button>
         <button class="editor-button save" bindtap="saveProfile" loading="{{savingProfile}}" disabled="{{savingProfile}}">保存</button>
-        <button class="editor-logout" bindtap="onLogout">退出登录</button>
       </view>
+      <button class="editor-logout" bindtap="onLogout">退出登录</button>
     </view>
   </view>
   <scroll-view class="function-scroll" scroll-x enhanced show-scrollbar="{{false}}">
@@ -91,4 +90,12 @@
   </view>
 </view>
 <template wx:if="{{customerServiceVisible}}" is="customer-service" />
-<template wx:if="{{giftModalVisible}}" is="gift-card" />
+<view wx:if="{{giftModalVisible}}" class="gift-mask" catchtap="closeGiftModal">
+  <view class="gift-panel" catchtap="noop">
+    <view class="gift-panel-head"><view><view class="gift-title">礼品卡</view><view class="gift-description">输入卡密兑换对应权益</view></view><view class="gift-close" catchtap="closeGiftModal">×</view></view>
+    <view class="gift-input-row">
+      <input class="gift-input" value="{{giftCode}}" bindinput="onGiftCodeInput" maxlength="80" placeholder="请输入礼品卡卡密" disabled="{{redeemingGift}}" />
+      <button class="gift-redeem" bindtap="redeemGift" loading="{{redeemingGift}}" disabled="{{redeemingGift}}">兑换</button>
+    </view>
+  </view>
+</view>

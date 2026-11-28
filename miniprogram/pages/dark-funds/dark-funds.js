@@ -138,13 +138,6 @@ Page({
     serviceQrDescription: '',
     serviceQrImage: '',
     packagesVisible: true,
-    topupVisible: false,
-    selectedTopupSku: 'dark_fund_10',
-    topupSkus: [
-      { sku: 'dark_fund_10', times: 10, price: '1元', unitPrice: '0.10元/次' },
-      { sku: 'dark_fund_week', label: '7天', price: '14元', unitPrice: '普通查询不限次', days: 7 },
-      { sku: 'dark_fund_month', label: '包月（30天）', price: '29.9元', unitPrice: '普通查询\n含30天金手指', days: 30, badge: '最划算' },
-    ],
   },
   onLoad(options) {
     if (!store.isLogin()) return wx.redirectTo({ url: '/pages/login/login' });
@@ -475,7 +468,7 @@ Page({
       const useRewarded = queryMode === 'gold' && trading === false;
       if ((!useRewarded && (queryMode !== 'gold' || trading === true)) || (useRewarded && settings.rewardedAdEnabled !== false)) {
         const id = useRewarded
-          ? (settings.goldRewardedVideoAdUnitId || config.goldRewardedVideoAdUnitId || settings.rewardedVideoAdUnitId)
+          ? 'adunit-fda6593d5ae2271f'
           : (settings.darkFundsCloseInterstitialAdUnitId || config.darkFundsCloseInterstitialAdUnitId);
         this._queryAd = showQueryAd(wx, String(id || ''), useRewarded ? 'rewarded' : 'interstitial');
         const allowed = await this._queryAd.promise;
@@ -679,15 +672,11 @@ Page({
   },
   purchaseTopup() {
     if (this.data.purchasing) return;
-    const product = this.data.topupSkus.find((item) => item.sku === this.data.selectedTopupSku);
-    if (!product) return wx.showToast({ title: '请选择加油包', icon: 'none' });
+    if (!store.isLogin()) return wx.navigateTo({ url: '/pages/login/login' });
     this.setData({ purchasing: true });
     let orderId = '';
     wx.showLoading({ title: '创建订单', mask: true });
-    const orderRequest = product.sku === 'dark_fund_10'
-      ? api.createDarkFundTopupOrder('dark_fund_10')
-      : api.createDarkFundTopupOrder(product.sku);
-    return orderRequest
+    return api.createDarkFundTopupOrder('dark_fund_10')
       .then((order) => {
         wx.hideLoading();
         orderId = String(order && order.orderId || '');
@@ -708,8 +697,8 @@ Page({
           return wx.showModal({ title: '支付处理中', content: '支付结果正在确认，请稍后重新进入页面查看次数。', showCancel: false });
         }
         if (result.user) store.setUser(result.user);
-        this.setData({ topupVisible: false, ...this.quotaData(result) });
-        return this.loadTradeDate().then(() => wx.showToast({ title: product.days ? `${product.days}天套餐已开通` : `已到账${result.creditedQuota || product.times}次`, icon: 'success' }));
+        this.setData(this.quotaData(result));
+        return this.loadTradeDate().then(() => wx.showToast({ title: `已到账${result.creditedQuota || 10}次`, icon: 'success' }));
       })
       .catch((error) => {
         wx.hideLoading();
@@ -718,23 +707,6 @@ Page({
         wx.showModal({ title: '支付失败', content: message || '请稍后再试', showCancel: false });
       })
       .finally(() => this.setData({ purchasing: false }));
-  },
-  openTopupModal() {
-    if (!store.isLogin()) return wx.navigateTo({ url: '/pages/login/login' });
-    this.setData({ topupVisible: true });
-  },
-  closeTopupModal() {
-    if (!this.data.purchasing) this.setData({ topupVisible: false });
-  },
-  selectTopupSku(event) {
-    if (this.data.purchasing) return;
-    const sku = String(event.currentTarget.dataset.sku || '');
-    if (this.data.topupSkus.some((item) => item.sku === sku)) this.setData({ selectedTopupSku: sku });
-  },
-  openTopupEnterpriseWechat() {
-    if (this.data.purchasing) return;
-    this.setData({ topupVisible: false });
-    this.openEnterpriseWechat();
   },
   onUnload() {
     clearTimeout(this._stockSearchTimer);

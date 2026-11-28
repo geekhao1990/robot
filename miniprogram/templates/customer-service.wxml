@@ -1,11 +1,10 @@
 <template name="customer-service">
 <view class="customer-service-mask" catchtouchmove="noop" bindtap="closeCustomerService">
-  <view class="customer-service-panel" catchtap="noop" role="dialog" aria-label="咨询及拉群请添加客服，长按识别二维码">
+  <view class="customer-service-panel" catchtap="noop" role="dialog" aria-label="售前咨询，售后拉群，请您与我联系">
     <view class="customer-service-body">
-      <view class="customer-service-title">咨询及拉群请添加客服</view>
+      <view class="customer-service-title"><view>售前咨询，售后拉群</view><view>请您与我联系</view></view>
       <image class="customer-service-qr" src="/images/enterprise-wechat.jpg" mode="widthFix" show-menu-by-longpress="true" aria-label="客服二维码" />
       <view class="customer-service-tip">长按识别二维码</view>
-      <view class="customer-service-tip customer-service-warning"><view>各平台均有概率违规后失联</view><view>为保障您的合法权益请及时添加企微</view></view>
     </view>
     <button class="customer-service-close" bindtap="closeCustomerService">关闭</button>
   </view>

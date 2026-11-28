@@ -1,8 +1,7 @@
 // utils/store.js
 // 状态层：后端为数据源，本地仅作运行时缓存 + 离线镜像。
-// 登录后从 /api/me 拉取交互状态；点赞/收藏/关注/发布等写操作回传后端。
+// 登录后从 /api/me 拉取交互状态；点赞/收藏/关注等写操作回传后端。
 
-const data = require('../mock/data');
 const config = require('./config');
 // 懒加载 api，避免与 api.js 形成循环依赖
 function getApi() {
@@ -19,7 +18,6 @@ const KEY = {
   LIKES: 'xhs_likes',
   COLLECTS: 'xhs_collects',
   FOLLOWS: 'xhs_follows',
-  READ: 'xhs_read',
   PENDING_INVITE: 'xhs_pending_invite',
 };
 
@@ -33,14 +31,7 @@ let state = {
   likes: {},
   collects: {},
   follows: {},
-  read: { notify: {}, conv: {} },
 };
-
-function sanitizeUser(user) {
-  if (!user || typeof user !== 'object') return user;
-  const { desc, profileDescCustomized, ...safe } = user;
-  return safe;
-}
 
 function load(key, fallback) {
   try {
@@ -152,12 +143,11 @@ function startReactionSync() {
 
 function init() {
   state.token = load(KEY.TOKEN, null);
-  state.user = sanitizeUser(load(KEY.USER, null));
-  save(KEY.USER, state.user);
+  state.user = load(KEY.USER, null);
+  if (state.user) { state.user = withoutSignature(state.user); save(KEY.USER, state.user); }
   state.likes = load(KEY.LIKES, {});
   state.collects = load(KEY.COLLECTS, {});
   state.follows = load(KEY.FOLLOWS, {});
-  state.read = load(KEY.READ, { notify: {}, conv: {} });
   // 从本地 mock 切换到真实后端时，旧缓存没有服务端 token，必须重新登录。
   if (authRemote() && !state.token) {
     state.user = null;
@@ -191,8 +181,13 @@ function setToken(token) {
 function getUser() {
   return state.user;
 }
+function withoutSignature(user) {
+  if (!user) return user;
+  const { desc, profileDescCustomized, ...rest } = user;
+  return rest;
+}
 function setUser(user) {
-  state.user = sanitizeUser(user);
+  state.user = withoutSignature(user);
   save(KEY.USER, state.user);
   const app = getApp();
   if (app) app.globalData.userInfo = state.user;
@@ -224,7 +219,7 @@ function login(profile) {
   if (authRemote()) {
     const inviteCode = getPendingInvite();
     return getApi()
-      .login({ ...profile, inviteCode })
+      .login({ ...withoutSignature(profile), inviteCode })
       .then((res) => {
         setToken(res.token);
         setUser(res.user);
@@ -238,7 +233,6 @@ function login(profile) {
     id: previous.id || 'wx_local_preview',
     name: profile.name || previous.name || '微信用户',
     avatar: profile.avatar || previous.avatar || '',
-    desc: previous.desc || '',
     goldExpire: Number(previous.goldExpire) || 0,
   });
   return Promise.resolve(state.user);
@@ -264,12 +258,13 @@ function syncMe() {
 }
 
 function updateProfile(profile) {
-  const { desc, profileDescCustomized, password, confirmPassword, ...safeProfile } = profile || {};
+  profile = withoutSignature(profile || {});
   if (!authRemote()) {
+    const { password, confirmPassword, ...safeProfile } = profile || {};
     setUser({ ...state.user, ...safeProfile });
     return Promise.resolve(state.user);
   }
-  return getApi().updateMyProfile(safeProfile).then((result) => {
+  return getApi().updateMyProfile(profile).then((result) => {
     if (result && result.user) setUser(result.user);
     return state.user;
   });
@@ -345,65 +340,6 @@ function followedIds() {
   return Object.keys(state.follows).sort((a, b) => state.follows[b] - state.follows[a]);
 }
 
-// ---------- 消息未读 / 已读 ----------
-const EMPTY_SUMMARY = { like: 0, comment: 0, follow: 0, conv: 0, total: 0 };
-let msgSummary = { ...EMPTY_SUMMARY };
-
-// 同步返回缓存的未读汇总（角标用）
-function messageUnread() {
-  if (!state.user) return { ...EMPTY_SUMMARY };
-  if (config.useRemote) return msgSummary;
-  return mockSummary();
-}
-
-// 异步从后端刷新未读汇总
-function refreshMessageSummary() {
-  if (!state.user) { msgSummary = { ...EMPTY_SUMMARY }; return Promise.resolve(msgSummary); }
-  if (config.useRemote && state.token) {
-    return getApi().getMessageSummary().then((s) => { if (s) msgSummary = s; return msgSummary; }).catch(() => msgSummary);
-  }
-  return Promise.resolve(mockSummary());
-}
-
-function mockSummary() {
-  let like = 0, comment = 0, follow = 0;
-  data.notifications.forEach((n) => {
-    if (n.type === 'like' || n.type === 'collect') like++;
-    else if (n.type === 'comment') comment++;
-    else if (n.type === 'follow') follow++;
-  });
-  if (state.read.notify.like) like = 0;
-  if (state.read.notify.comment) comment = 0;
-  if (state.read.notify.follow) follow = 0;
-  let conv = 0;
-  data.conversations.forEach((c) => { if (!state.read.conv[c.id]) conv += c.unread || 0; });
-  return { like, comment, follow, conv, total: like + comment + follow + conv };
-}
-
-function markNotifyRead(type) {
-  if (config.useRemote && state.token) {
-    getApi().readNotify(type).then((s) => { if (s) msgSummary = s; }).catch(() => {});
-  } else {
-    state.read.notify[type] = true;
-    save(KEY.READ, state.read);
-  }
-}
-function isNotifyRead(type) {
-  return !!state.read.notify[type];
-}
-function markConvRead(id) {
-  if (config.useRemote && state.token) {
-    getApi().readConv(id).then((s) => { if (s) msgSummary = s; }).catch(() => {});
-  } else {
-    state.read.conv[id] = true;
-    save(KEY.READ, state.read);
-  }
-}
-function isConvRead(id) {
-  if (config.useRemote) return false; // 远程：以后端返回的 unread 为准
-  return !!state.read.conv[id];
-}
-
 module.exports = {
   init,
   getToken, setToken,
@@ -414,5 +350,4 @@ module.exports = {
   pendingReactionDelta, flushReactions, startReactionSync,
   isFollowed, toggleFollow,
   likedIds, collectedIds, followedIds,
-  markNotifyRead, isNotifyRead, markConvRead, isConvRead, messageUnread, refreshMessageSummary,
 };

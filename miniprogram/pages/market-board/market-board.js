@@ -7,14 +7,14 @@ Page({
   onLoad(options) {
     this._visible = true;
     const board = model.titles[options.board] ? options.board : 'calendar';
-    const cached = typeof api.getCachedAppSettings === 'function' ? api.getCachedAppSettings() : {};
+    const cached = api.getCachedAppSettings();
     const paused = ['ladder', 'watch', 'risk'].includes(board) || (board === 'calendar' && cached.calendarEnabled !== true);
     this.setData({ board, paused, title: model.titles[board] });
     wx.setNavigationBarTitle({ title: model.titles[board] });
     if (board === 'calendar') {
       wx.setNavigationBarColor({ frontColor: '#ffffff', backgroundColor: '#1e1f2c' });
       wx.setBackgroundColor({ backgroundColor: '#1e1f2c', backgroundColorTop: '#1e1f2c', backgroundColorBottom: '#1e1f2c' });
-      if (typeof api.getAppSettings === 'function') api.getAppSettings().then((settings) => {
+      api.getAppSettings().then((settings) => {
         if (this.data.board === 'calendar') this.setData({ paused: settings.calendarEnabled !== true });
       }).catch(() => {});
     }

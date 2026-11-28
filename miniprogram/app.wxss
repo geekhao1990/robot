@@ -1,6 +1,7 @@
 /* app.wxss 全局样式 */
+@import "styles/refresh-indicator.wxss";
 page {
-  --primary: #ff2442;
+  --primary: #ff2058;
   --bg: #f5f5f5;
   --text: #333333;
   --text-light: #999999;
@@ -55,7 +56,6 @@ view, text, image, scroll-view {
   background: #eee;
 }
 
-@import "styles/refresh-indicator.wxss";
 
 /* 通用骨架 / 占位 */
 .placeholder {

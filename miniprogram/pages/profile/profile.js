@@ -4,7 +4,6 @@ const config = require('../../utils/config');
 const { refreshTabBar } = require('../../utils/util');
 const { openGoldEntry } = require('../../utils/gold-entry');
 const { profileEntries } = require('../../utils/function-entries');
-const giftCardFocus = require('../../utils/gift-card-focus');
 
 Page({
   data: {
@@ -22,7 +21,6 @@ Page({
     savingProfile: false,
     draftPassword: '',
     giftCode: '',
-    giftInputFocused: false,
     redeemingGift: false,
     giftModalVisible: false,
     customerServiceVisible: false,
@@ -42,8 +40,9 @@ Page({
     api.getAppSettings().then((settings) => {
       const id = String((settings && settings.profileAdUnitId) || config.profileAdUnitId || '');
       const bottomId = String((settings && settings.profileBottomAdUnitId) || config.profileBottomAdUnitId || '');
-      this.applyModuleSettings(settings);
       this.setData({
+        reviewModeEnabled: settings && settings.reviewModeEnabled === true,
+        functionEntries: profileEntries(settings),
         goldEntryNoteId: String((settings && settings.featuredNoteId) || '').trim(),
         profileBottomAdUnitId: /^adunit-/i.test(bottomId) ? bottomId : '',
         profileBottomAdLoadFailed: false,
@@ -70,16 +69,11 @@ Page({
     if (action === 'gift') this.openGiftModal();
     if (action === 'service') this.openCustomerService();
   },
-  applyModuleSettings(settings) {
-    this.setData({
-      reviewModeEnabled: settings && settings.reviewModeEnabled === true,
-      functionEntries: profileEntries(settings || {}),
-    });
-  },
   loadGoldEntrySettings() {
     return api.getAppSettings().then((settings) => {
-      this.applyModuleSettings(settings);
       this.setData({
+        reviewModeEnabled: settings && settings.reviewModeEnabled === true,
+        functionEntries: profileEntries(settings),
         goldEntryNoteId: String((settings && settings.featuredNoteId) || '').trim(),
       });
     }).catch(() => {});
@@ -155,15 +149,9 @@ Page({
     if (serviceActive) return [{ type: 'service', name: user.servicePlan === 'service_year' ? '服务包年卡' : '服务包' }];
     return [];
   },
-  openGiftModal() {
-    this.setData({ giftModalVisible: true, customerServiceVisible: false, giftInputFocused: false }, () => {
-      if (giftCardFocus.schedule) giftCardFocus.schedule(this);
-    });
-  },
+  openGiftModal() { this.setData({ giftModalVisible: true, customerServiceVisible: false }); },
   closeGiftModal() {
-    if (this.data.redeemingGift) return;
-    if (giftCardFocus.stop) giftCardFocus.stop(this);
-    this.setData({ giftModalVisible: false });
+    if (!this.data.redeemingGift) this.setData({ giftModalVisible: false });
   },
   noop() {},
   showEntryPending() { wx.showToast({ title: '入口待配置', icon: 'none' }); },
@@ -197,14 +185,9 @@ Page({
       },
     });
   },
-  openCustomerService() {
-    if (giftCardFocus.stop) giftCardFocus.stop(this);
-    this.setData({ customerServiceVisible: true, giftModalVisible: false });
-  },
+  openCustomerService() { this.setData({ customerServiceVisible: true }); },
   closeCustomerService() { this.setData({ customerServiceVisible: false }); },
   onGiftCodeInput(e) { this.setData({ giftCode: e.detail.value }); },
-  onGiftInputFocus() { if (giftCardFocus.confirm) giftCardFocus.confirm(this); },
-  onGiftInputBlur() { this._giftInputFocusConfirmed = false; },
   redeemGift() {
     if (this.data.redeemingGift) return;
     if (!store.isLogin()) return this.goLogin();
@@ -214,7 +197,6 @@ Page({
     api.redeemGiftCard(code).then((result) => {
       store.setUser(result.user);
       const entitlements = this.entitlementRows(result.user);
-      if (giftCardFocus.stop) giftCardFocus.stop(this);
       this.setData({ user: result.user, giftCode: '', giftModalVisible: false, entitlements });
       const detail = result.days ? `${result.days}天` : `${result.quota || 0}次`;
       wx.showModal({ title: result.alreadyRedeemed ? '该卡已兑换' : '兑换成功', content: result.alreadyRedeemed ? '权益已在当前账号生效。' : `${result.label || '礼品卡'}已生效（${detail}）。`, showCancel: false });
