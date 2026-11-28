@@ -13,6 +13,14 @@ function detailImageHeight(width, height) {
   return Math.round(750 * ratio);
 }
 
+function detailRoute(noteId, options = {}) {
+  const query = Object.keys(options)
+    .filter((key) => key !== 'redirect' && options[key] !== undefined && options[key] !== null)
+    .map((key) => `${encodeURIComponent(key)}=${encodeURIComponent(String(options[key]))}`);
+  if (!query.some((item) => item.startsWith('id='))) query.unshift(`id=${encodeURIComponent(noteId)}`);
+  return `/pages/detail/detail?${query.join('&')}`;
+}
+
 function isPrivateDarkFundNote(note) {
   return !!(note && (
     note.visibility === 'private'
@@ -123,6 +131,8 @@ Page({
       setTimeout(() => this.goBack(), 600);
       return;
     }
+    this._detailRedirectUrl = detailRoute(this.noteId, options);
+    if (!store.isLogin()) return this.requireLogin();
     this.loadInviteCode();
     this.loadNote();
   },
@@ -237,11 +247,11 @@ Page({
       this.setData({ pageRenderLoading: false });
       this.finishGoldTabLoading();
       const code = err && err.statusCode;
+      if (code === 401) return this.requireLogin();
       wx.showModal({
-        title: code === 401 ? '请先登录' : '加载失败',
-        content: code === 401 ? '登录后才能查看内容。' : '内容暂时无法加载，请稍后重试。',
+        title: '加载失败',
+        content: '内容暂时无法加载，请稍后重试。',
         showCancel: false,
-        success: () => { if (code === 401) this.requireLogin(); },
       });
     });
   },
@@ -613,6 +623,11 @@ Page({
   requireLogin() {
     if (this._loginRedirected) return;
     this._loginRedirected = true;
-    wx.navigateTo({ url: '/pages/login/login' });
+    const redirectUrl = this._detailRedirectUrl || detailRoute(this.noteId);
+    const loginUrl = `/pages/login/login?redirect=${encodeURIComponent(redirectUrl)}`;
+    wx.redirectTo({
+      url: loginUrl,
+      fail: () => wx.navigateTo({ url: loginUrl }),
+    });
   },
 });

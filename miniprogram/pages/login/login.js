@@ -1,6 +1,15 @@
 const store = require('../../utils/store');
 const config = require('../../utils/config');
 
+function safeRedirect(value) {
+  const raw = String(value || '').trim();
+  let decoded = raw;
+  if (raw && !raw.startsWith('/pages/')) {
+    try { decoded = decodeURIComponent(raw); } catch (error) {}
+  }
+  return /^\/pages\/[a-z0-9_-]+\/[a-z0-9_-]+(?:\?[^#]*)?$/i.test(decoded) ? decoded : '';
+}
+
 Page({
   data: {
     loggingIn: false,
@@ -10,6 +19,7 @@ Page({
   },
 
   onLoad(options) {
+    this._redirectUrl = safeRedirect(options && options.redirect);
     store.captureInvite(options);
   },
 
@@ -84,6 +94,14 @@ Page({
   },
 
   enterApp() {
+    if (this._redirectUrl) {
+      const redirectUrl = this._redirectUrl;
+      this._redirectUrl = '';
+      return wx.redirectTo({
+        url: redirectUrl,
+        fail: () => this.enterApp(),
+      });
+    }
     const pages = getCurrentPages();
     if (pages.length > 1) wx.navigateBack();
     else wx.switchTab({ url: '/pages/profile/profile' });
