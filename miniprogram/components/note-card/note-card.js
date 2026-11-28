@@ -28,7 +28,7 @@ Component({
     likeText: '0',
     cardTitle: '',
     authorName: '',
-    authorAvatar: '/images/niulai-logo.png',
+    authorAvatar: '',
   },
 
   lifetimes: {
@@ -58,7 +58,7 @@ Component({
         likeText: formatCount(note.likes),
         cardTitle: String(note.title || ''),
         authorName: String(author.name || ''),
-        authorAvatar: String(author.avatar || '/images/niulai-logo.png'),
+        authorAvatar: String(author.avatar || '').trim(),
       });
     },
 
@@ -73,8 +73,8 @@ Component({
     },
 
     onAvatarError() {
-      if (!this._cardAttached || this.data.authorAvatar === '/images/niulai-logo.png') return;
-      this.setData({ authorAvatar: '/images/niulai-logo.png' });
+      if (!this._cardAttached || !this.data.authorAvatar) return;
+      this.setData({ authorAvatar: '' });
     },
 
     onTap() {
