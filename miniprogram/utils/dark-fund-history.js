@@ -14,11 +14,17 @@ function rollingHistory(result, size) {
     return { tradeDate: row.tradeDate, date: row.tradeDate.slice(5), value: valid ? window.reduce((sum, item) => sum + Number(item.grey), 0) : null };
   }).filter(row => visible.has(row.tradeDate)).slice(-7);
 }
+function sessionLabel(result) {
+  if (result.kind === 'intraday' || /盘中|午间|实时/.test(result.versionLabel || '')) return '盘中';
+  if (result.kind === 'close' || /收盘|盘后/.test(result.versionLabel || '')) return '收盘';
+  return '时段待确认';
+}
 function snapshotLabel(result) {
-  const label = result.versionLabel || (result.kind === 'intraday' ? '盘中' : '收盘');
-  if (result.kind !== 'intraday' && label !== '盘中') return label;
-  const version = String(result.versionKey || '').match(/T(\d{2}):?(\d{2})/);
-  return version ? `盘中 ${version[1]}:${version[2]}` : '盘中（快照时间未知）';
+  const session = sessionLabel(result);
+  if (session !== '盘中') return session;
+  const time = String(result.versionKey || '').match(/T(\d{2}):?(\d{2})/)
+    || String(result.versionLabel || '').match(/(\d{2})[:：](\d{2})/);
+  return time ? `盘中 ${time[1]}:${time[2]}` : '盘中（快照时间未知）';
 }
 function historyChart(result) {
   const days = historyFor(result).slice(-30);
@@ -82,12 +88,7 @@ function snapshotDataTime(result) {
   const updated = updatedMinute(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?$/.test(rawUpdated)
     ? `${rawUpdated.replace(' ', 'T')}+08:00` : rawUpdated);
   if (updated !== '—' && updated.slice(0, 10) === date) return updated;
-  if (result.kind === 'close' || result.versionLabel === '收盘') return `${date} 收盘`.trim();
+  if (sessionLabel(result) === '收盘') return `${date} 收盘`.trim();
   return `${date} 时间未知`.trim();
 }
-function sessionLabel(result) {
-  if (result.kind === 'intraday' || /盘中|午间|实时/.test(result.versionLabel || '')) return '盘中';
-  if (result.kind === 'close' || /收盘|盘后/.test(result.versionLabel || '')) return '收盘';
-  return '时段待确认';
-}
-module.exports = { historyFor, rollingHistory, snapshotLabel, snapshotDataTime, sessionLabel, historyChart, historySummary, updatedMinute };
+module.exports = { sessionLabel, historyFor, rollingHistory, snapshotLabel, snapshotDataTime, historyChart, historySummary, updatedMinute };

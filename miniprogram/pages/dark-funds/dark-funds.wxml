@@ -1,5 +1,5 @@
-<page-refresher id="page-refresher" bindrefresh="onUnifiedRefresh" background="#f6f6f6">
-<view class="page">
+<page-refresher id="page-refresher" bindrefresh="onUnifiedRefresh">
+<view class="page" bindtap="dismissStockOptions">
   <view wx:if="{{!rankingOnly}}" class="tabs">
     <view class="tab {{tab === 'query' ? 'active' : ''}}" data-tab="query" bindtap="switchTab">个股查询</view>
     <view class="tab {{tab === 'watchlist' ? 'active' : ''}}" data-tab="watchlist" bindtap="switchTab">自选股</view>
@@ -43,21 +43,9 @@
     <view class="query-card">
       <view class="query-controls">
         <view class="code-box">
-          <input class="code-input" type="text" maxlength="30" value="{{stockSearchText}}" placeholder="如 600519 / 贵州茅台 / ztkj" placeholder-class="stock-search-placeholder" bindinput="onCodeInput" focus />
-          <view wx:if="{{stockLookupLoading || stockSuggestion || stockSuggestions.length || stockLookupError}}" class="stock-dropdown">
-            <view wx:if="{{stockLookupLoading}}" class="stock-dropdown-tip">正在查询股票名称…</view>
-            <view wx:elif="{{stockSuggestion}}" class="stock-option">
-              <text class="stock-option-code">{{stockSuggestion.stockCode}}</text>
-              <text wx:if="{{stockExchangeBadge}}" class="stock-exchange-badge">{{stockExchangeBadge}}</text>
-              <text class="stock-option-name {{stockSuggestion.matched ? '' : 'unknown'}}">{{stockSuggestion.stockName || '新股或未收录，可继续提交'}}</text>
-            </view>
-            <scroll-view wx:elif="{{stockSuggestions.length}}" scroll-y style="max-height:440rpx">
-              <view wx:for="{{stockSuggestions}}" wx:key="stockCode" class="stock-option" data-code="{{item.stockCode}}" bindtap="selectStock"><text class="stock-option-code">{{item.stockCode}}</text><text class="stock-option-name">{{item.stockName}} · {{item.stockInitials}}</text></view>
-            </scroll-view>
-            <view wx:else class="stock-dropdown-error">{{stockLookupError}}</view>
-          </view>
+          <input bindfocus="openStockOptions" catchtap="openStockOptions" class="code-input" type="text" maxlength="30" value="{{stockSearchText}}" placeholder="如 600519 / 贵州茅台 / ztkj" placeholder-class="stock-search-placeholder" bindinput="onCodeInput" />
         </view>
-        <view class="query-actions {{closeQueryExpanded ? 'with-summary' : ''}} {{goldActive ? 'has-gold' : ''}}">
+        <view class="query-actions {{closeQueryExpanded ? 'with-summary' : ''}}">
           <button wx:if="{{decisionPioneerEnabled}}" class="query-button query-button-live" bindtap="prepareIntradayQuery" loading="{{querying}}" disabled="{{dateLoading || querying}}"><text class="query-button-title">决策查询</text><text class="query-button-queue">排队{{intradayQueueAhead}}人</text></button>
           <button wx:if="{{darkFundEnabled}}" class="query-button query-button-close" bindtap="prepareCloseQuery" loading="{{querying}}" disabled="{{dateLoading || querying}}">
             <text>{{closeQueryButtonText}}</text>
@@ -66,6 +54,22 @@
           </button>
           <button wx:if="{{goldActive}}" class="query-button query-button-gold" bindtap="prepareGoldQuery" loading="{{querying}}" disabled="{{dateLoading || querying || !goldDarkFundAvailable}}"><text class="query-button-title">会员查询</text><text class="query-button-queue">{{goldDarkFundAvailable ? '每日1次' : '今日已用'}}</text></button>
         </view>
+        <view wx:if="{{stockDropdownOpen}}" class="stock-dropdown" catchtap="noop">
+          <view wx:if="{{stockLookupLoading}}" class="stock-dropdown-tip">正在查询股票名称…</view>
+          <scroll-view wx:elif="{{stockSuggestions.length}}" scroll-y style="height:{{stockDropdownHeight}}rpx">
+            <view wx:for="{{stockSuggestions}}" wx:key="stockCode" class="stock-option {{stockCode === item.stockCode ? 'selected' : ''}}" data-code="{{item.stockCode}}" bindtap="selectStock" hover-class="stock-option-hover">
+              <text class="stock-exchange-badge">{{item.exchangeBadge}}</text>
+              <view class="stock-option-copy"><text class="stock-option-name">{{item.stockName || '新股或未收录，可继续提交'}}</text><text class="stock-option-code">{{item.displayCode}} · {{item.exchangeName}}</text></view>
+              <text wx:if="{{stockCode === item.stockCode}}" class="stock-option-check">✓</text>
+            </view>
+          </scroll-view>
+          <view wx:else class="stock-dropdown-error">{{stockLookupError}}</view>
+        </view>
+      </view>
+      <view wx:if="{{darkFundUnlimited && serviceExpireText}}" class="service-package-status">
+        <text>服务包到期日：{{serviceExpireText}}</text>
+        <text class="service-package-remaining">剩余查询次数：{{remaining}}</text>
+        <text class="service-package-tip">Tips：服务包有效期内不扣查询次数</text>
       </view>
       <view class="query-benefits-row">
         <view class="quota-summary">
@@ -87,7 +91,6 @@
       </view>
       <view class="fund-reading-guide">
         <view class="fund-reading-title">怎么读这份资金流向</view>
-        <view class="fund-reading-text">Tips：服务包有效期内不扣查询次数</view>
         <view class="fund-reading-label">暗盘</view>
         <view class="fund-reading-text">按数据源口径，估算可能拆成小单的主力成交，用于辅助观察资金方向，不能据此确认隐藏意图或真实交易主体。</view>
         <view class="fund-reading-label">明盘</view>
@@ -132,7 +135,7 @@
         <view class="order-list">
           <view wx:for="{{group.orders}}" wx:for-item="order" wx:key="id" class="order-card" data-id="{{order.id}}" bindtap="openOrder">
             <view class="order-main">
-              <view class="order-stock"><text wx:if="{{order.stockDisplayName}}" class="order-name">{{order.stockDisplayName}}</text><text class="order-code">{{order.marketStockCode}}</text></view>
+              <view class="order-stock"><text wx:if="{{order.stockDisplayName}}" class="order-name">{{order.stockDisplayName}}</text><text class="order-code">{{order.marketStockCode}}</text><text wx:if="{{order.sessionLabel}}" class="watchlist-pill {{order.sessionLabel === '盘中' ? 'intraday' : ''}}">{{order.sessionLabel}}</text></view>
               <view class="order-meta"><view class="order-query-time">查询时间：{{order.queryTimeText}}</view></view>
             </view>
             <view class="order-side {{order.ready ? 'ready' : 'pending'}} {{order.failed ? 'failed' : ''}}"><text>{{order.statusText}}</text><text wx:if="{{order.ready}}" class="arrow">›</text></view>
@@ -146,7 +149,16 @@
       <view class="history-page-button {{historyPage >= historyTotalPages ? 'disabled' : ''}}" data-page="{{historyPage + 1}}" bindtap="changeHistoryPage">下一页</view>
     </view>
   </view>
-  <module-links wx:if="{{!rankingOnly}}" current="dark" />
+  <module-links current="{{tab === 'ranking' ? 'rank' : 'dark'}}" />
+</view>
+<view wx:if="{{serviceQrVisible}}" class="contact-qr-mask" bindtap="closeServiceQr">
+  <view class="contact-qr-sheet" catchtap="noop">
+    <view class="contact-qr-handle"></view>
+    <view class="contact-qr-title">{{serviceQrTitle}}</view>
+    <view class="contact-qr-description">{{serviceQrDescription}}</view>
+    <image class="contact-qr-image" src="{{serviceQrImage}}" mode="widthFix" bindtap="previewServiceQr" show-menu-by-longpress />
+    <view class="contact-qr-tip">点击查看大图，长按可识别或保存</view>
+  </view>
 </view>
 </page-refresher>
 <persistent-tab-bar />
@@ -165,14 +177,5 @@
     </view>
     <button class="topup-pay" bindtap="purchaseTopup" loading="{{purchasing}}" disabled="{{purchasing}}">立即支付</button>
     <view class="topup-contact" bindtap="openTopupEnterpriseWechat">更多套餐请咨询企业微信 ›</view>
-  </view>
-</view>
-<view wx:if="{{serviceQrVisible}}" class="contact-qr-mask" bindtap="closeServiceQr">
-  <view class="contact-qr-sheet" catchtap="noop">
-    <view class="contact-qr-handle"></view>
-    <view class="contact-qr-title">{{serviceQrTitle}}</view>
-    <view class="contact-qr-description">{{serviceQrDescription}}</view>
-    <image class="contact-qr-image" src="{{serviceQrImage}}" mode="widthFix" bindtap="previewServiceQr" show-menu-by-longpress />
-    <view class="contact-qr-tip">点击查看大图，长按可识别或保存</view>
   </view>
 </view>
