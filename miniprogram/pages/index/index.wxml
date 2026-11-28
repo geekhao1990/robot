@@ -78,6 +78,7 @@
         </view>
       </view>
 
+      <module-links wx:if="{{tab === 'live'}}" current="video" />
       <view class="loadmore" hidden="{{loading || (!left.length && !right.length)}}">
         {{hasMore ? '上拉加载更多' : '没有更多了～'}}
       </view>

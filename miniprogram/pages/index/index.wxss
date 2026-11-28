@@ -100,14 +100,15 @@
 .feed-scroll {
   position: fixed;
   right: 0;
-  bottom: 0;
+  bottom: 120rpx;
+  bottom: calc(120rpx + env(safe-area-inset-bottom));
   left: 0;
 }
 .content {
   min-height: 100%;
   padding-left: 12rpx;
   padding-right: 12rpx;
-  padding-bottom: calc(130rpx + env(safe-area-inset-bottom));
+  padding-bottom: 20rpx;
   box-sizing: border-box;
 }
 .waterfall {
