@@ -1,4 +1,4 @@
-const stockMap = require('../data/stock-map.json');
+const stockMap = require('./data/stock-map.json');
 const { pinyin } = require('pinyin-pro');
 
 function stockInitials(name) {

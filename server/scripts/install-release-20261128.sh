@@ -9,6 +9,9 @@ SWAPPED=0
 RESTARTED=0
 SERVICE_USER=""
 SERVICE_GROUP=""
+RELEASE_TAG="20261128-4290a18-stockmap-src"
+
+echo "发行版：$RELEASE_TAG"
 
 fail() {
   echo "$*" >&2
@@ -17,8 +20,8 @@ fail() {
 
 [[ -f "$SOURCE/src/index.js" && -d "$SOURCE/public/admin" ]] ||
   fail "发行包目录不正确：$SOURCE"
-[[ -s "$SOURCE/data/stock-map.json" ]] ||
-  fail "发行包缺少 data/stock-map.json，未修改任何线上文件"
+[[ -s "$SOURCE/src/data/stock-map.json" ]] ||
+  fail "发行包缺少 src/data/stock-map.json，未修改任何线上文件"
 [[ -f "$APP/src/index.js" && -d "$APP/public/admin" ]] ||
   fail "线上服务目录不正确：$APP"
 
@@ -187,6 +190,12 @@ trap on_exit EXIT
 cp -a "$SOURCE/src" "$APP/src"
 cp -a "$SOURCE/public" "$APP/public"
 
+[[ -s "$APP/src/data/stock-map.json" ]] ||
+  fail "替换后缺少 src/data/stock-map.json，停止服务启动并回滚"
+"$NODE_BIN" -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" \
+  "$APP/src/data/stock-map.json" ||
+  fail "股票映射 JSON 无效，停止服务启动并回滚"
+
 if [[ -d "$BACKUP/app/public/uploads" ]]; then
   mkdir -p "$APP/public/uploads"
   cp -a "$BACKUP/app/public/uploads/." "$APP/public/uploads/"
@@ -210,7 +219,7 @@ mkdir -p "$APP/scripts"
 cp -a "$SOURCE/scripts/." "$APP/scripts/"
 
 mkdir -p "$APP/data"
-install -m 600 "$SOURCE/data/stock-map.json" "$APP/data/stock-map.json"
+install -m 600 "$SOURCE/src/data/stock-map.json" "$APP/data/stock-map.json"
 
 [[ -f "$APP/.env" ]] || echo "警告：$APP/.env 不存在，服务可能无法连接数据库。"
 [[ -d "$APP/node_modules" ]] || echo "警告：$APP/node_modules 不存在；依赖未变化时请确认服务仍可启动。"

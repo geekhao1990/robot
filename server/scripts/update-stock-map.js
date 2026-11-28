@@ -4,7 +4,7 @@ const { pinyin } = require('pinyin-pro');
 
 const PAGE_SIZE = 100;
 const CONCURRENCY = 5;
-const output = path.join(__dirname, '../data/stock-map.json');
+const output = path.join(__dirname, '../src/data/stock-map.json');
 
 function displayStockName(name) {
   const value = String(name || '').trim();
