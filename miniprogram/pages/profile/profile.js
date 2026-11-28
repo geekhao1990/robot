@@ -4,6 +4,7 @@ const config = require('../../utils/config');
 const { refreshTabBar } = require('../../utils/util');
 const { openGoldEntry } = require('../../utils/gold-entry');
 const { profileEntries } = require('../../utils/function-entries');
+const giftCardFocus = require('../../utils/gift-card-focus');
 
 Page({
   data: {
@@ -21,6 +22,7 @@ Page({
     savingProfile: false,
     draftPassword: '',
     giftCode: '',
+    giftInputFocused: false,
     redeemingGift: false,
     giftModalVisible: false,
     customerServiceVisible: false,
@@ -149,9 +151,18 @@ Page({
     if (serviceActive) return [{ type: 'service', name: user.servicePlan === 'service_year' ? '服务包年卡' : '服务包' }];
     return [];
   },
-  openGiftModal() { this.setData({ giftModalVisible: true, customerServiceVisible: false }); },
+  openGiftModal() {
+    this.setData({
+      giftModalVisible: true,
+      customerServiceVisible: false,
+      giftCode: '',
+      giftInputFocused: false,
+    }, () => giftCardFocus.focusInput(this));
+  },
   closeGiftModal() {
-    if (!this.data.redeemingGift) this.setData({ giftModalVisible: false });
+    if (this.data.redeemingGift) return;
+    giftCardFocus.clearTimers(this);
+    this.setData({ giftModalVisible: false, giftInputFocused: false });
   },
   noop() {},
   showEntryPending() { wx.showToast({ title: '入口待配置', icon: 'none' }); },
@@ -188,6 +199,7 @@ Page({
   openCustomerService() { this.setData({ customerServiceVisible: true }); },
   closeCustomerService() { this.setData({ customerServiceVisible: false }); },
   onGiftCodeInput(e) { this.setData({ giftCode: e.detail.value }); },
+  onGiftInputFocus() { giftCardFocus.clearTimers(this); },
   redeemGift() {
     if (this.data.redeemingGift) return;
     if (!store.isLogin()) return this.goLogin();

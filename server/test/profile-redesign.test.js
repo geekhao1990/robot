@@ -5,8 +5,13 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { ensureProfileSignature } = require('../src/profile-signature');
 const entries = require('../../miniprogram/utils/function-entries');
+const giftCardFocus = require('../../miniprogram/utils/gift-card-focus');
 const read = relative => fs.readFileSync(path.join(__dirname, '../../miniprogram', relative), 'utf8');
-function deps(name) { return name.endsWith('/function-entries') ? entries : {}; }
+function deps(name) {
+  if (name.endsWith('/function-entries')) return entries;
+  if (name.endsWith('/gift-card-focus')) return giftCardFocus;
+  return {};
+}
 function component(extra = {}) {
   let definition;
   vm.runInNewContext(read('custom-tab-bar/index.js'), {

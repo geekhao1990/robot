@@ -8,15 +8,12 @@ const file = path.join(__dirname, '../../miniprogram/components/module-links/ind
 
 function harness() {
   let definition;
-  const app = { globalData: {} };
-  const calls = { customer: 0, switched: '', navigated: '', toast: '' };
-  const currentPage = {
-    openCustomerService() { calls.customer += 1; },
-  };
+  const calls = { switched: '', navigated: '', toast: '' };
   vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
     Component(value) { definition = value; },
     require(name) {
       if (name.endsWith('/api')) return { getCachedAppSettings: () => ({}), getAppSettings: async () => ({}) };
+      if (name.endsWith('/store')) return { isLogin: () => false };
       if (name.endsWith('/function-entries')) {
         return {
           quickEntries: () => [
@@ -25,16 +22,20 @@ function harness() {
           ],
         };
       }
+      if (name.endsWith('/gift-card-focus')) return { focusInput() {}, clearTimers() {} };
       return { openGoldEntry() {} };
     },
-    getApp: () => app,
-    getCurrentPages: () => [currentPage],
+    getApp: () => ({ globalData: {} }),
+    getCurrentPages: () => [],
     wx: {
       switchTab(options) { calls.switched = options.url; },
       navigateTo(options) { calls.navigated = options.url; },
       redirectTo(options) { calls.navigated = options.url; },
       showToast(options) { calls.toast = options.title; },
+      nextTick(callback) { callback(); },
     },
+    setTimeout,
+    clearTimeout,
   });
   const instance = {
     ...definition.methods,
@@ -42,19 +43,20 @@ function harness() {
     setData(patch) { Object.assign(this.data, patch); },
   };
   instance.update();
-  return { app, calls, instance };
+  return { calls, instance };
 }
 
-test('note shortcut contact opens the current-page customer-service modal', () => {
+test('note shortcut contact opens the component customer-service modal', () => {
   const { calls, instance } = harness();
   instance.open({ currentTarget: { dataset: { id: 'service' } } });
-  assert.equal(calls.customer, 1);
+  assert.equal(instance.data.customerServiceVisible, true);
   assert.equal(calls.switched, '');
 });
 
-test('note shortcut gift opens the profile page with the gift action', () => {
-  const { app, calls, instance } = harness();
+test('note shortcut gift opens the component gift modal without leaving the page', () => {
+  const { calls, instance } = harness();
   instance.open({ currentTarget: { dataset: { id: 'gift' } } });
-  assert.equal(app.globalData.pendingProfileAction, 'gift');
-  assert.equal(calls.switched, '/pages/profile/profile');
+  assert.equal(instance.data.giftModalVisible, true);
+  assert.equal(calls.switched, '');
+  assert.equal(calls.navigated, '');
 });

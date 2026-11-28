@@ -1,0 +1,17 @@
+<template name="gift-card">
+  <view wx:if="{{visible}}" class="gift-mask" catchtouchmove="noop" bindtap="closeGiftModal">
+    <view class="gift-panel" catchtap="noop" role="dialog" aria-label="礼品卡兑换">
+      <view class="gift-panel-head">
+        <view>
+          <view class="gift-title">礼品卡</view>
+          <view class="gift-description">输入卡密兑换对应权益</view>
+        </view>
+        <view class="gift-close" catchtap="closeGiftModal">×</view>
+      </view>
+      <view class="gift-input-row">
+        <input class="gift-input" value="{{code}}" focus="{{focused}}" bindinput="onGiftCodeInput" bindfocus="onGiftInputFocus" maxlength="80" placeholder="请输入礼品卡卡密" disabled="{{redeeming}}" />
+        <button class="gift-redeem" bindtap="redeemGift" loading="{{redeeming}}" disabled="{{redeeming}}">兑换</button>
+      </view>
+    </view>
+  </view>
+</template>

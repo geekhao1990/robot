@@ -1,3 +1,5 @@
+<import src="../templates/customer-service.wxml" />
+<import src="../templates/gift-card.wxml" />
 <view class="tab-bar {{quickVisible ? 'menu-open' : ''}}" style="background-color: #ffffff;">
   <view class="tab-solid-background" aria-hidden="true"></view>
   <block wx:for="{{list}}" wx:key="text">
@@ -27,3 +29,5 @@
     </view>
   </view>
 </view>
+<template wx:if="{{customerServiceVisible}}" is="customer-service" />
+<template is="gift-card" data="{{visible: giftModalVisible, code: giftCode, focused: giftInputFocused, redeeming: redeemingGift}}" />

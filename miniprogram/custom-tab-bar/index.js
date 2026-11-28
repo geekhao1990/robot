@@ -2,6 +2,7 @@ const api = require('../utils/api');
 const { openGoldEntry } = require('../utils/gold-entry');
 const store = require('../utils/store');
 const { quickEntries } = require('../utils/function-entries');
+const giftCardFocus = require('../utils/gift-card-focus');
 
 function makeList(settings = {}) {
   const middle = {
@@ -19,19 +20,37 @@ function makeList(settings = {}) {
 }
 
 Component({
-  data: { selected: 0, list: makeList(), unread: 0, unreadLabel: '', quickVisible: false, quickEntries: quickEntries() },
+  data: {
+    selected: 0,
+    list: makeList(),
+    unread: 0,
+    unreadLabel: '',
+    quickVisible: false,
+    quickEntries: quickEntries(),
+    giftModalVisible: false,
+    giftCode: '',
+    redeemingGift: false,
+    giftInputFocused: false,
+    customerServiceVisible: false,
+  },
 
   lifetimes: {
     attached() { this.syncRole(); this.startBadgeRefresh(); },
     detached() {
       if (this._settingsRetryTimer) clearTimeout(this._settingsRetryTimer);
+      this.clearGiftInputFocusTimers();
       this.stopBadgeRefresh();
     },
   },
 
   pageLifetimes: {
     show() { this.syncRole(); this.startBadgeRefresh(); },
-    hide() { this.closeQuickEntry(); this.stopBadgeRefresh(); },
+    hide() {
+      this.closeQuickEntry();
+      this.closeGiftModal();
+      this.closeCustomerService();
+      this.stopBadgeRefresh();
+    },
   },
 
   methods: {
@@ -93,28 +112,67 @@ Component({
     toggleQuickEntry() { this.setData({ quickVisible: !this.data.quickVisible }); },
     closeQuickEntry() { this.setData({ quickVisible: false }); },
     noop() {},
+    clearGiftInputFocusTimers() {
+      giftCardFocus.clearTimers(this);
+    },
+    focusGiftInput() {
+      giftCardFocus.focusInput(this);
+    },
+    openGiftModal() {
+      this.setData({
+        giftModalVisible: true,
+        customerServiceVisible: false,
+        giftCode: '',
+        giftInputFocused: false,
+      }, () => this.focusGiftInput());
+    },
+    closeGiftModal() {
+      if (this.data.redeemingGift) return;
+      this.clearGiftInputFocusTimers();
+      this.setData({ giftModalVisible: false, giftInputFocused: false });
+    },
+    openCustomerService() {
+      this.clearGiftInputFocusTimers();
+      this.setData({
+        customerServiceVisible: true,
+        giftModalVisible: false,
+        giftInputFocused: false,
+      });
+    },
+    closeCustomerService() { this.setData({ customerServiceVisible: false }); },
+    onGiftCodeInput(event) { this.setData({ giftCode: event.detail.value }); },
+    onGiftInputFocus() { this.clearGiftInputFocusTimers(); },
+    redeemGift() {
+      if (this.data.redeemingGift) return;
+      if (!store.isLogin()) {
+        this.closeGiftModal();
+        return wx.navigateTo({ url: '/pages/login/login' });
+      }
+      const code = this.data.giftCode.trim();
+      if (!code) return wx.showToast({ title: '请输入礼品卡卡密', icon: 'none' });
+      this.setData({ redeemingGift: true });
+      api.redeemGiftCard(code).then((result) => {
+        store.setUser(result.user);
+        this.setData({ giftCode: '', giftModalVisible: false, giftInputFocused: false });
+        const detail = result.days ? `${result.days}天` : `${result.quota || 0}次`;
+        wx.showModal({
+          title: result.alreadyRedeemed ? '该卡已兑换' : '兑换成功',
+          content: result.alreadyRedeemed ? '权益已在当前账号生效。' : `${result.label || '礼品卡'}已生效（${detail}）。`,
+          showCancel: false,
+        });
+      }).catch((error) => {
+        const content = (error && (error.errMsg || (error.data && error.data.error) || error.message)) || '请稍后重试';
+        wx.showModal({ title: '兑换失败', content, showCancel: false });
+      }).finally(() => this.setData({ redeemingGift: false }));
+    },
     chooseQuickEntry(event) {
       const id = event.currentTarget.dataset.id;
       if (!this.data.quickEntries.some(item => item.id === id)) return;
       this.closeQuickEntry();
       if (id === 'gold') return openGoldEntry({ source: 'quickTab' });
       if (id === 'dark') return wx.navigateTo({ url: '/pages/dark-funds/dark-funds', fail: () => wx.showToast({ title: '页面打开失败，请重试', icon: 'none' }) });
-      if (id === 'gift' || id === 'service') {
-        const app = getApp();
-        app.globalData.pendingProfileAction = id;
-        return wx.switchTab({
-          url: '/pages/profile/profile',
-          success: () => {
-            const pages = getCurrentPages();
-            const page = pages[pages.length - 1];
-            if (page && typeof page.consumePendingProfileAction === 'function') page.consumePendingProfileAction();
-          },
-          fail: () => {
-            delete app.globalData.pendingProfileAction;
-            wx.showToast({ title: '页面打开失败，请重试', icon: 'none' });
-          },
-        });
-      }
+      if (id === 'gift') return this.openGiftModal();
+      if (id === 'service') return this.openCustomerService();
       if (id !== 'video') return;
       // switchTab cannot carry a query string; consume this one-shot intent in the feed.
       const app = getApp();

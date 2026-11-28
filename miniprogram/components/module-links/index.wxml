@@ -1,1 +1,5 @@
+<import src="../../templates/customer-service.wxml" />
+<import src="../../templates/gift-card.wxml" />
 <view class="links"><view class="title">更多功能</view><view class="grid"><view wx:for="{{entries}}" wx:key="id" class="item" bindtap="open" data-id="{{item.id}}"><image src="{{item.icon}}" mode="aspectFit"/><text>{{item.title}}</text><text wx:if="{{item.subtitle}}">{{item.subtitle}}</text></view></view></view>
+<template wx:if="{{customerServiceVisible}}" is="customer-service" />
+<template is="gift-card" data="{{visible: giftModalVisible, code: giftCode, focused: giftInputFocused, redeeming: redeemingGift}}" />
