@@ -784,3 +784,30 @@
 }
 .cross-promo { margin: 24rpx 0; padding: 24rpx; background: #fff7f9; border-radius: 16rpx; }
 .cross-promo-link { display: block; color: #c83562; font-size: 27rpx; line-height: 1.8; margin: 8rpx 0; }
+.load-error-page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 220rpx 56rpx 80rpx;
+  text-align: center;
+  background: #fff;
+}
+.load-error-title {
+  color: #333;
+  font-size: 32rpx;
+  font-weight: 600;
+}
+.load-error-copy {
+  margin-top: 18rpx;
+  color: #999;
+  font-size: 26rpx;
+}
+.load-error-retry {
+  width: 240rpx;
+  margin: 48rpx auto 0;
+  color: #fff;
+  font-size: 28rpx;
+  line-height: 76rpx;
+  background: #ff2442;
+  border-radius: 999rpx;
+}
+.load-error-retry::after { border: 0; }

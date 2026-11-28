@@ -109,6 +109,7 @@ Page({
     resourceOptions: [],
     resourceClaiming: false,
     pageRenderLoading: true,
+    loadError: false,
   },
 
   onLoad(options) {
@@ -132,14 +133,12 @@ Page({
       return;
     }
     this._detailRedirectUrl = detailRoute(this.noteId, options);
-    if (!store.isLogin()) return this.requireLogin();
     this.loadInviteCode();
     this.loadNote();
   },
 
   onShow() {
-    if (this.noteId && !store.isLogin()) return this.requireLogin();
-    if (this._loginRedirected) return;
+    this._loginRedirected = false;
     if (this.noteId && !this.data.note) {
       this.loadNote();
     } else {
@@ -234,6 +233,7 @@ Page({
         isOwnNote,
         followed: !isOwnNote && store.isFollowed(authorId),
         pageRenderLoading: !fastNoteImages && pageImageIndexes.length > 0,
+        loadError: false,
       }, () => {
         if (!canShareNote && wx.hideShareMenu) {
           wx.hideShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
@@ -248,13 +248,14 @@ Page({
       this.setData({ pageRenderLoading: false });
       this.finishGoldTabLoading();
       const code = err && err.statusCode;
-      if (code === 401 || !store.isLogin()) return this.requireLogin();
-      wx.showModal({
-        title: '加载失败',
-        content: '内容暂时无法加载，请稍后重试。',
-        showCancel: false,
-      });
+      if (code === 401) return this.requireLogin();
+      this.setData({ loadError: true });
     });
+  },
+
+  retryLoadNote() {
+    this.setData({ loadError: false });
+    this.loadNote();
   },
 
   onDetailImageLoad(e) {

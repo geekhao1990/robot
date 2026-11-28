@@ -69,6 +69,11 @@
     <view class="detail-bottom-spacer"></view>
   </scroll-view>
 </view>
+<view wx:elif="{{loadError}}" class="load-error-page">
+  <view class="load-error-title">内容暂时无法加载</view>
+  <view class="load-error-copy">请检查网络后重试</view>
+  <button class="load-error-retry" bindtap="retryLoadNote">重新加载</button>
+</view>
 <view wx:else class="placeholder"></view>
 
 <persistent-tab-bar />
