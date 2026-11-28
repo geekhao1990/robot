@@ -1,0 +1,17 @@
+<template name="gift-card">
+  <view class="gift-mask" catchtap="closeGiftModal">
+    <view class="gift-panel" catchtap="noop">
+      <view class="gift-panel-head">
+        <view>
+          <view class="gift-title">礼品卡</view>
+          <view class="gift-description">输入卡密兑换对应权益</view>
+        </view>
+        <view class="gift-close" catchtap="closeGiftModal">×</view>
+      </view>
+      <view class="gift-input-row">
+        <input class="gift-input" value="{{giftCode}}" bindinput="onGiftCodeInput" maxlength="80" placeholder="请输入礼品卡卡密" disabled="{{redeemingGift}}" />
+        <button class="gift-redeem" bindtap="redeemGift" loading="{{redeemingGift}}" disabled="{{redeemingGift}}">兑换</button>
+      </view>
+    </view>
+  </view>
+</template>
