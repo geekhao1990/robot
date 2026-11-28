@@ -39,6 +39,88 @@ test('logged-out note detail redirects to login with the original note address',
   );
 });
 
+test('logged-out page return does not request the note or show a load failure', async () => {
+  let page, loginUrl, noteRequests = 0, loadFailureModals = 0;
+  vm.runInNewContext(read('pages/detail/detail.js'), {
+    Page: value => { page = value; },
+    getApp: () => ({ globalData: { statusBarHeight: 20, navBarHeight: 44 } }),
+    require: name => {
+      if (name.endsWith('/api')) {
+        return {
+          getAppSettings: () => Promise.resolve({}),
+          getNoteById: () => {
+            noteRequests += 1;
+            return Promise.reject({ statusCode: 404 });
+          },
+        };
+      }
+      if (name.endsWith('/store')) {
+        return {
+          captureInvite() {},
+          isLogin: () => false,
+          getUser: () => null,
+        };
+      }
+      if (name.endsWith('/config')) return {};
+      if (name.endsWith('/util')) return { normalizeLiveTags: value => value || [] };
+      return {};
+    },
+    wx: {
+      redirectTo(options) { loginUrl = options.url; },
+      showModal(options) {
+        if (options.title === '加载失败') loadFailureModals += 1;
+      },
+    },
+    setTimeout,
+  });
+  page.setData = patch => Object.assign(page.data, patch);
+  page.onLoad({ id: 'note-1' });
+  page.onShow();
+  await Promise.resolve();
+
+  assert.ok(loginUrl.startsWith('/pages/login/login?redirect='));
+  assert.equal(noteRequests, 0);
+  assert.equal(loadFailureModals, 0);
+});
+
+test('a logged-out note request failure redirects to login without a load failure modal', async () => {
+  let page, loginUrl, loadFailureModals = 0;
+  vm.runInNewContext(read('pages/detail/detail.js'), {
+    Page: value => { page = value; },
+    getApp: () => ({ globalData: { statusBarHeight: 20, navBarHeight: 44 } }),
+    require: name => {
+      if (name.endsWith('/api')) {
+        return { getNoteById: () => Promise.reject({ statusCode: 404 }) };
+      }
+      if (name.endsWith('/store')) {
+        return {
+          captureInvite() {},
+          isLogin: () => false,
+          getUser: () => null,
+        };
+      }
+      if (name.endsWith('/config')) return {};
+      if (name.endsWith('/util')) return { normalizeLiveTags: value => value || [] };
+      return {};
+    },
+    wx: {
+      redirectTo(options) { loginUrl = options.url; },
+      showModal(options) {
+        if (options.title === '加载失败') loadFailureModals += 1;
+      },
+    },
+    setTimeout,
+  });
+  page.setData = patch => Object.assign(page.data, patch);
+  page.noteId = 'note-1';
+  page._detailRedirectUrl = '/pages/detail/detail?id=note-1';
+  page.loadNote();
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.ok(loginUrl.startsWith('/pages/login/login?redirect='));
+  assert.equal(loadFailureModals, 0);
+});
+
 test('successful login redirects back to the protected page', () => {
   let page, destination;
   vm.runInNewContext(read('pages/login/login.js'), {

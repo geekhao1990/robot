@@ -138,7 +138,8 @@ Page({
   },
 
   onShow() {
-    this._loginRedirected = false;
+    if (this.noteId && !store.isLogin()) return this.requireLogin();
+    if (this._loginRedirected) return;
     if (this.noteId && !this.data.note) {
       this.loadNote();
     } else {
@@ -247,7 +248,7 @@ Page({
       this.setData({ pageRenderLoading: false });
       this.finishGoldTabLoading();
       const code = err && err.statusCode;
-      if (code === 401) return this.requireLogin();
+      if (code === 401 || !store.isLogin()) return this.requireLogin();
       wx.showModal({
         title: '加载失败',
         content: '内容暂时无法加载，请稍后重试。',
