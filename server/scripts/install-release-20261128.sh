@@ -128,7 +128,7 @@ detect_service_identity() {
   elif [[ -z "$SERVICE_USER" ]]; then
     SERVICE_USER="$(stat -c '%U' "$APP/data" 2>/dev/null || true)"
   fi
-  [[ -n "$SERVICE_USER" ]] || SERVICE_USER="root"
+  [[ -n "$SERVICE_UID" || -n "$SERVICE_USER" ]] || SERVICE_USER="root"
   if [[ -z "$SERVICE_GROUP" ]]; then
     SERVICE_GROUP="$(id -gn "$SERVICE_USER" 2>/dev/null || true)"
   fi
