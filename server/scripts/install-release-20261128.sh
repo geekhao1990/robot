@@ -60,6 +60,7 @@ on_exit() {
     restore_files
     if [[ "$RESTARTED" == "1" ]]; then
       restart_service >/dev/null 2>&1 || true
+      print_service_logs
     fi
     echo "部署失败，线上代码已恢复。备份：$BACKUP" >&2
   fi
@@ -80,8 +81,21 @@ restart_service() {
   RESTARTED=1
 }
 
+print_service_logs() {
+  echo "robot-api 最近日志：" >&2
+  if command -v systemctl >/dev/null 2>&1 &&
+     systemctl cat robot-api.service >/dev/null 2>&1; then
+    systemctl status robot-api --no-pager -l >&2 || true
+    journalctl -u robot-api -n 80 --no-pager >&2 || true
+  elif command -v pm2 >/dev/null 2>&1 &&
+       pm2 describe robot-api >/dev/null 2>&1; then
+    pm2 status >&2 || true
+    pm2 logs robot-api --lines 80 --nostream >&2 || true
+  fi
+}
+
 detect_port() {
-  local saved
+  local saved pid cwd command_line main_pid
   if [[ -f "$APP/.env" ]]; then
     saved="$(awk -F= '$1=="PORT"{print $2;exit}' "$APP/.env" 2>/dev/null | tr -d '\r\"' || true)"
     if [[ "$saved" =~ ^[0-9]+$ ]]; then
@@ -89,7 +103,45 @@ detect_port() {
       return
     fi
   fi
+
+  if command -v systemctl >/dev/null 2>&1 &&
+     systemctl cat robot-api.service >/dev/null 2>&1; then
+    main_pid="$(systemctl show robot-api --property MainPID --value 2>/dev/null || true)"
+  elif command -v pm2 >/dev/null 2>&1 &&
+       pm2 describe robot-api >/dev/null 2>&1; then
+    main_pid="$(pm2 pid robot-api 2>/dev/null | awk 'NF{print $1;exit}')"
+  fi
+
+  for pid in "$main_pid" $(pgrep -f "$APP/src/index.js" 2>/dev/null || true) $(pgrep -x node 2>/dev/null || true); do
+    [[ "$pid" =~ ^[0-9]+$ ]] || continue
+    cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
+    command_line="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+    if [[ "$cwd" != "$APP" && "$command_line" != *"$APP/src/index.js"* && "$pid" != "$main_pid" ]]; then
+      continue
+    fi
+    saved="$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | awk -F= '$1=="PORT"{print $2;exit}' | tr -d '\r\"' || true)"
+    if [[ "$saved" =~ ^[0-9]+$ ]]; then
+      printf '%s\n' "$saved"
+      return
+    fi
+    if command -v ss >/dev/null 2>&1; then
+      saved="$(ss -ltnp 2>/dev/null | awk -v p="pid=$pid," '$0 ~ p {print $4}' | sed 's/.*://' | head -1)"
+      if [[ "$saved" =~ ^[0-9]+$ ]]; then
+        printf '%s\n' "$saved"
+        return
+      fi
+    fi
+  done
   printf '3000\n'
+}
+
+health_check() {
+  local port="$1"
+  curl -fsS --max-time 5 https://app.nankaitechschool.com/api/settings >/dev/null 2>&1 && return 0
+  curl -kfsS --max-time 5 --resolve app.nankaitechschool.com:443:127.0.0.1 \
+    https://app.nankaitechschool.com/api/settings >/dev/null 2>&1 && return 0
+  curl -fsS --max-time 3 "http://127.0.0.1:$port/api/settings" >/dev/null 2>&1 && return 0
+  return 1
 }
 
 trap on_exit EXIT
@@ -133,7 +185,7 @@ restart_service
 PORT_NUMBER="$(detect_port)"
 healthy=0
 for _ in $(seq 1 30); do
-  if curl -fsS --max-time 3 "http://127.0.0.1:$PORT_NUMBER/api/settings" >/dev/null 2>&1; then
+  if health_check "$PORT_NUMBER"; then
     healthy=1
     break
   fi
