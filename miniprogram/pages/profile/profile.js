@@ -150,7 +150,13 @@ Page({
     if (serviceActive) return [{ type: 'service', name: user.servicePlan === 'service_year' ? '服务包年卡' : '服务包' }];
     return [];
   },
-  openGiftModal() { this.setData({ giftModalVisible: true, customerServiceVisible: false, giftInputFocused: true }); },
+  openGiftModal() {
+    this.setData({ giftModalVisible: true, customerServiceVisible: false, giftInputFocused: false }, () => {
+      const focusInput = () => this.setData({ giftInputFocused: true });
+      if (wx.nextTick) wx.nextTick(focusInput);
+      else setTimeout(focusInput, 50);
+    });
+  },
   closeGiftModal() {
     if (!this.data.redeemingGift) this.setData({ giftModalVisible: false, giftInputFocused: false });
   },

@@ -125,7 +125,11 @@ Component({
     },
 
     openGiftModal() {
-      this.setData({ giftModalVisible: true, customerServiceVisible: false, giftInputFocused: true });
+      this.setData({ giftModalVisible: true, customerServiceVisible: false, giftInputFocused: false }, () => {
+        const focusInput = () => this.setData({ giftInputFocused: true });
+        if (wx.nextTick) wx.nextTick(focusInput);
+        else setTimeout(focusInput, 50);
+      });
     },
     closeGiftModal() {
       if (!this.data.redeemingGift) this.setData({ giftModalVisible: false, giftInputFocused: false });
