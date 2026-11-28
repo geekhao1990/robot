@@ -2,7 +2,7 @@ const api = require('../../utils/api');
 const store = require('../../utils/store');
 const config = require('../../utils/config');
 const { confirmPurchase } = require('../../utils/payment-ui');
-const { formatCount, fromNow, toast, noteAuthorAvatar } = require('../../utils/util');
+const { formatCount, fromNow, toast, noteAuthorAvatar, normalizeLiveTags } = require('../../utils/util');
 const { usesNoteImagePreload, cachedNoteImage, forgetNoteImage } = require('../../utils/note-image-preload');
 const RISK_DISCLAIMER = '数据来自交易所和互联网公开数据，由本人整理发布，不构成投资建议';
 
@@ -180,6 +180,7 @@ Page({
         return toast('笔记不存在');
       }
       let content = String(note.content || '').replace(/\s+$/, '');
+      const normalizedNote = { ...note, liveTags: normalizeLiveTags(note.liveTags) };
       const darkFundNote = isDarkFundNote(note);
       const fastNoteImages = usesNoteImagePreload(note);
       const images = note.images || [];
@@ -197,7 +198,7 @@ Page({
       const canShareNote = !isPrivateDarkFundNote(note);
       this._imageRatios = {};
       this.setData({
-        note,
+        note: normalizedNote,
         authorAvatar: noteAuthorAvatar(note.author && note.author.avatar),
         current: 0,
         swiperHeight: detailImageHeight(1, note.coverRatio || 1.3),

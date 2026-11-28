@@ -40,4 +40,11 @@ function noteAuthorAvatar(value) {
   return /(?:^|\/)niulai-logo\.png(?:[?#]|$)/i.test(url) ? '' : url;
 }
 
-module.exports = { formatCount, fromNow, toast, refreshTabBar, noteAuthorAvatar };
+function normalizeLiveTags(value) {
+  return (Array.isArray(value) ? value : []).map((item) => ({
+    ...item,
+    isTeacher: String((item && item.key) || '').startsWith('teacher-'),
+  }));
+}
+
+module.exports = { formatCount, fromNow, toast, refreshTabBar, noteAuthorAvatar, normalizeLiveTags };

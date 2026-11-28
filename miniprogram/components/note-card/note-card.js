@@ -1,4 +1,4 @@
-const { formatCount, noteAuthorAvatar } = require('../../utils/util');
+const { formatCount, noteAuthorAvatar, normalizeLiveTags } = require('../../utils/util');
 const store = require('../../utils/store');
 const { preloadNoteImages } = require('../../utils/note-image-preload');
 const { thumbnailUrl } = require('../../utils/image-url');
@@ -27,6 +27,8 @@ Component({
   data: {
     ratio: 1.3,
     cover: '',
+    originalCover: '',
+    liveTags: [],
     likeText: '0',
     cardTitle: '',
     authorName: '',
@@ -50,11 +52,14 @@ Component({
       const note = value || {};
       const author = note.author || {};
       const cover = (Array.isArray(note.images) ? note.images.find(Boolean) : '') || note.cover || '';
+      const thumbnail = thumbnailUrl(cover);
       // 基础点赞数（不含当前用户）：likes 已包含「已赞 +1」，反推出 base
       this.likeBase = (Number(note.likes) || 0) - (note.liked ? 1 : 0);
       this.setData({
         ratio: displayRatio(note.coverRatio),
-        cover: thumbnailUrl(cover),
+        cover: thumbnail || cover,
+        originalCover: cover,
+        liveTags: normalizeLiveTags(note.liveTags),
         likeText: formatCount(note.likes),
         cardTitle: String(note.title || ''),
         authorName: String(author.name || ''),
@@ -69,6 +74,14 @@ Component({
       if (!width || !height) return;
       const ratio = displayRatio(height / width);
       if (Math.abs(ratio - this.data.ratio) > 0.01) this.setData({ ratio });
+    },
+
+    onCoverError(event) {
+      if (!this._cardAttached || event.currentTarget.dataset.src !== this.data.cover) return;
+      const originalCover = this.data.originalCover;
+      this.setData({
+        cover: originalCover && this.data.cover !== originalCover ? originalCover : '',
+      });
     },
 
     onAvatarError(event) {

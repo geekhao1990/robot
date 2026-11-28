@@ -17,6 +17,7 @@ test('homepage cards render one lazy cover and no blur/duplicate image', () => {
   assert.match(wxml, /class="cover"[\s\S]*?lazy-load/);
   assert.match(wxml, /class="avatar"[\s\S]*?lazy-load/);
   assert.match(wxml, /mode="aspectFill"/);
+  assert.match(wxml, /binderror="onCoverError"/);
 });
 
 test('only app-upload URLs are rewritten to the 480px thumbnail path', () => {
@@ -33,21 +34,30 @@ test('only app-upload URLs are rewritten to the 480px thumbnail path', () => {
   const { thumbnailUrl } = module.exports;
   assert.equal(
     thumbnailUrl('https://app.nankaitechschool.com/uploads/up_1.jpg'),
-    '/uploads/thumbs/up_1.jpg-480.jpg',
+    'https://app.nankaitechschool.com/uploads/thumbs/up_1.jpg-480.jpg',
   );
   assert.equal(
     thumbnailUrl('/uploads/up_2.webp?v=1'),
-    '/uploads/thumbs/up_2.webp-480.jpg',
+    'https://app.nankaitechschool.com/uploads/thumbs/up_2.webp-480.jpg',
   );
   assert.equal(
     thumbnailUrl('/images/course-cover/sunlaoshi.jpg'),
-    '/images/thumbs/course-cover/sunlaoshi.jpg-480.jpg',
+    'https://app.nankaitechschool.com/images/thumbs/course-cover/sunlaoshi.jpg-480.jpg',
   );
   assert.equal(
     thumbnailUrl('https://app.nankaitechschool.com/images/course-cover/sunlaoshi.jpg'),
-    '/images/thumbs/course-cover/sunlaoshi.jpg-480.jpg',
+    'https://app.nankaitechschool.com/images/thumbs/course-cover/sunlaoshi.jpg-480.jpg',
   );
   assert.equal(thumbnailUrl('https://example.com/photo.jpg'), 'https://example.com/photo.jpg');
+});
+
+test('course status uses component-safe teacher class and cover can fall back', () => {
+  const status = read('../miniprogram/styles/course-status.wxss');
+  const card = read('../miniprogram/components/note-card/note-card.js');
+  assert.doesNotMatch(status, /\[[^\]]*(?:class|id)/);
+  assert.match(status, /\.course-status\.teacher/);
+  assert.match(card, /onCoverError/);
+  assert.match(card, /originalCover/);
 });
 
 test('thumbnail route validates names and caps requested widths', () => {

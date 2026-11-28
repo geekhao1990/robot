@@ -7,14 +7,16 @@
       mode="aspectFill"
       lazy-load
       fade-in="{{false}}"
+      data-src="{{cover}}"
       bindload="onCoverLoad"
+      binderror="onCoverError"
     />
     <view wx:if="{{note.video}}" class="video-tag">▶</view>
     <view wx:if="{{deletable}}" class="card-del" catchtap="onDelete">×</view>
   </view>
   <view class="info">
     <view class="title {{note.isLiveCourse ? 'live-title' : 'ellipsis-2'}}">{{cardTitle}}</view>
-    <view wx:if="{{note.liveTags.length}}" class="course-status-row"><text wx:for="{{note.liveTags}}" wx:key="key" class="course-status {{item.key}}">{{item.label}}</text></view>
+    <view wx:if="{{liveTags.length}}" class="course-status-row"><text wx:for="{{liveTags}}" wx:key="key" class="course-status {{item.key}} {{item.isTeacher ? 'teacher' : ''}}">{{item.label}}</text></view>
     <view class="bottom">
       <image wx:if="{{authorAvatar}}" class="avatar" src="{{authorAvatar}}" mode="aspectFill" lazy-load fade-in="{{false}}" data-avatar="{{authorAvatar}}" binderror="onAvatarError" />
       <view wx:else class="avatar avatar-placeholder" />
