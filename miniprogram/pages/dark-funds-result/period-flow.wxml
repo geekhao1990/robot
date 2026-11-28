@@ -1,3 +1,4 @@
+<view wx:if="{{flowHasData}}" class="one-day-flow">
 <view class="one-day-menu" aria-disabled="true">
   <view class="one-day-menu-item">看点</view>
   <view class="one-day-menu-item">资讯</view>
@@ -25,3 +26,5 @@
     <text class="one-day-name" style="left:{{item.center}}%">{{item.label}}</text>
   </view>
 </view>
+</view>
+<view wx:else class="trend-empty">历史数据不足，暂时无法绘制该周期</view>

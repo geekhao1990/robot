@@ -361,9 +361,7 @@ function setWatchedStock(code, saved, reference) {
 
 function refreshWatchedStock(code, requestId) {
   return request('POST', stockWatchlistPath(code) + '/refresh', {
-    auth: true,
-    data: { request_id: requestId },
-    timeout: 100000,
+    auth: true, data: { request_id: requestId }, timeout: 100000,
   });
 }
 

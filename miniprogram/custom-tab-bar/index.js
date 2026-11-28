@@ -10,7 +10,7 @@ function makeList(settings = {}) {
     : { action: 'quickEntry', text: '功能入口', plus: true };
   return [
     { pagePath: '/pages/index/index', text: '首页' },
-    { pagePath: '/pages/tutorials/tutorials', text: '怎么用' },
+    { pagePath: '/pages/agent/agent', text: 'AI 助手' },
     middle,
     { pagePath: '/pages/message-center/message-center', text: '通知' },
     { pagePath: '/pages/profile/profile', text: '我' },
