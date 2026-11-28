@@ -4,6 +4,7 @@ const config = require('../../utils/config');
 const { refreshTabBar } = require('../../utils/util');
 const { openGoldEntry } = require('../../utils/gold-entry');
 const { profileEntries } = require('../../utils/function-entries');
+const giftCardFocus = require('../../utils/gift-card-focus');
 
 Page({
   data: {
@@ -152,13 +153,13 @@ Page({
   },
   openGiftModal() {
     this.setData({ giftModalVisible: true, customerServiceVisible: false, giftInputFocused: false }, () => {
-      const focusInput = () => this.setData({ giftInputFocused: true });
-      if (wx.nextTick) wx.nextTick(focusInput);
-      else setTimeout(focusInput, 50);
+      giftCardFocus.schedule(this);
     });
   },
   closeGiftModal() {
-    if (!this.data.redeemingGift) this.setData({ giftModalVisible: false, giftInputFocused: false });
+    if (this.data.redeemingGift) return;
+    giftCardFocus.stop(this);
+    this.setData({ giftModalVisible: false });
   },
   noop() {},
   showEntryPending() { wx.showToast({ title: '入口待配置', icon: 'none' }); },
@@ -195,6 +196,8 @@ Page({
   openCustomerService() { this.setData({ customerServiceVisible: true }); },
   closeCustomerService() { this.setData({ customerServiceVisible: false }); },
   onGiftCodeInput(e) { this.setData({ giftCode: e.detail.value }); },
+  onGiftInputFocus() { giftCardFocus.confirm(this); },
+  onGiftInputBlur() { this._giftInputFocusConfirmed = false; },
   redeemGift() {
     if (this.data.redeemingGift) return;
     if (!store.isLogin()) return this.goLogin();
@@ -204,7 +207,8 @@ Page({
     api.redeemGiftCard(code).then((result) => {
       store.setUser(result.user);
       const entitlements = this.entitlementRows(result.user);
-      this.setData({ user: result.user, giftCode: '', giftModalVisible: false, giftInputFocused: false, entitlements });
+      giftCardFocus.stop(this);
+      this.setData({ user: result.user, giftCode: '', giftModalVisible: false, entitlements });
       const detail = result.days ? `${result.days}天` : `${result.quota || 0}次`;
       wx.showModal({ title: result.alreadyRedeemed ? '该卡已兑换' : '兑换成功', content: result.alreadyRedeemed ? '权益已在当前账号生效。' : `${result.label || '礼品卡'}已生效（${detail}）。`, showCancel: false });
     }).catch((error) => wx.showModal({ title: '兑换失败', content: this.errorText(error), showCancel: false }))

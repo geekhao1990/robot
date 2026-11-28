@@ -26,6 +26,31 @@ function toast(title, icon = 'none') {
   wx.showToast({ title, icon });
 }
 
+/** 笔记作者头像：保留合法远程地址或本地路径，空值交给页面显示占位图 */
+function noteAuthorAvatar(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/** 直播标签统一成对象，避免旧数据或空值让详情页渲染中断 */
+function normalizeLiveTags(liveTags) {
+  const source = Array.isArray(liveTags)
+    ? liveTags
+    : (typeof liveTags === 'string' && liveTags.trim() ? [liveTags] : []);
+  return source.map((tag, index) => {
+    if (tag && typeof tag === 'object') {
+      return {
+        ...tag,
+        key: String(tag.key || `tag-${index}`),
+        label: String(tag.label || tag.name || tag.text || '').trim(),
+      };
+    }
+    return {
+      key: `tag-${index}`,
+      label: String(tag || '').trim(),
+    };
+  }).filter((tag) => tag.label);
+}
+
 /** 自定义 tabBar：设置选中项并刷新消息角标。在 tab 页 onShow 调用 */
 function refreshTabBar(page, index) {
   const tb = page.getTabBar && page.getTabBar();
@@ -35,4 +60,4 @@ function refreshTabBar(page, index) {
   }
 }
 
-module.exports = { formatCount, fromNow, toast, refreshTabBar };
+module.exports = { formatCount, fromNow, toast, noteAuthorAvatar, normalizeLiveTags, refreshTabBar };

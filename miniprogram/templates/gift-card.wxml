@@ -9,7 +9,7 @@
         <view class="gift-close" catchtap="closeGiftModal">×</view>
       </view>
       <view class="gift-input-row">
-        <input class="gift-input" value="{{giftCode}}" focus="{{giftInputFocused}}" bindinput="onGiftCodeInput" maxlength="80" placeholder="请输入礼品卡卡密" disabled="{{redeemingGift}}" />
+        <input class="gift-input" value="{{giftCode}}" focus="{{giftInputFocused}}" bindfocus="onGiftInputFocus" bindblur="onGiftInputBlur" bindinput="onGiftCodeInput" maxlength="80" placeholder="请输入礼品卡卡密" disabled="{{redeemingGift}}" />
         <button class="gift-redeem" bindtap="redeemGift" loading="{{redeemingGift}}" disabled="{{redeemingGift}}">兑换</button>
       </view>
     </view>

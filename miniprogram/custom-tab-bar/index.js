@@ -2,6 +2,7 @@ const api = require('../utils/api');
 const { openGoldEntry } = require('../utils/gold-entry');
 const store = require('../utils/store');
 const { quickEntries } = require('../utils/function-entries');
+const giftCardFocus = require('../utils/gift-card-focus');
 
 function makeList(settings = {}) {
   const middle = {
@@ -126,15 +127,16 @@ Component({
 
     openGiftModal() {
       this.setData({ giftModalVisible: true, customerServiceVisible: false, giftInputFocused: false }, () => {
-        const focusInput = () => this.setData({ giftInputFocused: true });
-        if (wx.nextTick) wx.nextTick(focusInput);
-        else setTimeout(focusInput, 50);
+        giftCardFocus.schedule(this);
       });
     },
     closeGiftModal() {
-      if (!this.data.redeemingGift) this.setData({ giftModalVisible: false, giftInputFocused: false });
+      if (this.data.redeemingGift) return;
+      giftCardFocus.stop(this);
+      this.setData({ giftModalVisible: false });
     },
     openCustomerService() {
+      giftCardFocus.stop(this);
       this.setData({ customerServiceVisible: true, giftModalVisible: false });
     },
     closeCustomerService() {
@@ -142,6 +144,12 @@ Component({
     },
     onGiftCodeInput(event) {
       this.setData({ giftCode: event.detail.value });
+    },
+    onGiftInputFocus() {
+      giftCardFocus.confirm(this);
+    },
+    onGiftInputBlur() {
+      this._giftInputFocusConfirmed = false;
     },
     redeemGift() {
       if (this.data.redeemingGift) return;
@@ -155,7 +163,8 @@ Component({
       api.redeemGiftCard(code).then((result) => {
         store.setUser(result.user);
         const detail = result.days ? `${result.days}天` : `${result.quota || 0}次`;
-        this.setData({ giftCode: '', giftModalVisible: false, giftInputFocused: false });
+        giftCardFocus.stop(this);
+        this.setData({ giftCode: '', giftModalVisible: false });
         wx.showModal({
           title: result.alreadyRedeemed ? '该卡已兑换' : '兑换成功',
           content: result.alreadyRedeemed ? '权益已在当前账号生效。' : `${result.label || '礼品卡'}已生效（${detail}）。`,
