@@ -21,6 +21,7 @@ Page({
     savingProfile: false,
     draftPassword: '',
     giftCode: '',
+    giftInputFocused: false,
     redeemingGift: false,
     giftModalVisible: false,
     customerServiceVisible: false,
@@ -149,9 +150,9 @@ Page({
     if (serviceActive) return [{ type: 'service', name: user.servicePlan === 'service_year' ? '服务包年卡' : '服务包' }];
     return [];
   },
-  openGiftModal() { this.setData({ giftModalVisible: true, customerServiceVisible: false }); },
+  openGiftModal() { this.setData({ giftModalVisible: true, customerServiceVisible: false, giftInputFocused: true }); },
   closeGiftModal() {
-    if (!this.data.redeemingGift) this.setData({ giftModalVisible: false });
+    if (!this.data.redeemingGift) this.setData({ giftModalVisible: false, giftInputFocused: false });
   },
   noop() {},
   showEntryPending() { wx.showToast({ title: '入口待配置', icon: 'none' }); },
@@ -197,7 +198,7 @@ Page({
     api.redeemGiftCard(code).then((result) => {
       store.setUser(result.user);
       const entitlements = this.entitlementRows(result.user);
-      this.setData({ user: result.user, giftCode: '', giftModalVisible: false, entitlements });
+      this.setData({ user: result.user, giftCode: '', giftModalVisible: false, giftInputFocused: false, entitlements });
       const detail = result.days ? `${result.days}天` : `${result.quota || 0}次`;
       wx.showModal({ title: result.alreadyRedeemed ? '该卡已兑换' : '兑换成功', content: result.alreadyRedeemed ? '权益已在当前账号生效。' : `${result.label || '礼品卡'}已生效（${detail}）。`, showCancel: false });
     }).catch((error) => wx.showModal({ title: '兑换失败', content: this.errorText(error), showCancel: false }))

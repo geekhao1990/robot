@@ -29,6 +29,7 @@ Component({
     customerServiceVisible: false,
     giftModalVisible: false,
     giftCode: '',
+    giftInputFocused: false,
     redeemingGift: false,
   },
 
@@ -124,10 +125,10 @@ Component({
     },
 
     openGiftModal() {
-      this.setData({ giftModalVisible: true, customerServiceVisible: false });
+      this.setData({ giftModalVisible: true, customerServiceVisible: false, giftInputFocused: true });
     },
     closeGiftModal() {
-      if (!this.data.redeemingGift) this.setData({ giftModalVisible: false });
+      if (!this.data.redeemingGift) this.setData({ giftModalVisible: false, giftInputFocused: false });
     },
     openCustomerService() {
       this.setData({ customerServiceVisible: true, giftModalVisible: false });
@@ -150,7 +151,7 @@ Component({
       api.redeemGiftCard(code).then((result) => {
         store.setUser(result.user);
         const detail = result.days ? `${result.days}天` : `${result.quota || 0}次`;
-        this.setData({ giftCode: '', giftModalVisible: false });
+        this.setData({ giftCode: '', giftModalVisible: false, giftInputFocused: false });
         wx.showModal({
           title: result.alreadyRedeemed ? '该卡已兑换' : '兑换成功',
           content: result.alreadyRedeemed ? '权益已在当前账号生效。' : `${result.label || '礼品卡'}已生效（${detail}）。`,
