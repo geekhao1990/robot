@@ -343,6 +343,30 @@ function getDarkFundOrder(orderId) {
   return request('GET', '/api/dark-funds/orders/' + encodeURIComponent(orderId), { auth: true });
 }
 
+function getStockWatchlist() {
+  return request('GET', '/api/dark-funds/watchlist', { auth: true });
+}
+
+function stockWatchlistPath(code) {
+  return '/api/dark-funds/watchlist/' + encodeURIComponent(code);
+}
+
+function getWatchedStock(code) {
+  return request('GET', stockWatchlistPath(code), { auth: true });
+}
+
+function setWatchedStock(code, saved, reference) {
+  return request(saved ? 'PUT' : 'DELETE', stockWatchlistPath(code), { auth: true, data: reference });
+}
+
+function refreshWatchedStock(code, requestId) {
+  return request('POST', stockWatchlistPath(code) + '/refresh', {
+    auth: true,
+    data: { request_id: requestId },
+    timeout: 100000,
+  });
+}
+
 function getDarkFundRanking() {
   return request('GET', '/api/dark-funds/ranking', { auth: true });
 }
@@ -581,6 +605,10 @@ module.exports = {
   createDarkFundOrder,
   getDarkFundOrders,
   getDarkFundOrder,
+  getStockWatchlist,
+  getWatchedStock,
+  setWatchedStock,
+  refreshWatchedStock,
   getDarkFundRanking,
   getDarkFundRankingResult,
   createDarkFundPurchaseOrder,

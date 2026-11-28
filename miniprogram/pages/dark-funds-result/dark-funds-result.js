@@ -2,11 +2,11 @@ const api = require('../../utils/api');
 const config = require('../../utils/config');
 const store = require('../../utils/store');
 const { darkFundError } = require('../../utils/dark-fund-error');
-const { rollingHistory, snapshotLabel, snapshotDataTime, historyChart, historySummary, historyFor } = require('../../utils/dark-fund-history');
+const { rollingHistory, snapshotLabel, sessionLabel, snapshotDataTime, historyChart, historySummary, historyFor } = require('../../utils/dark-fund-history');
+const { exportPeriodFlow } = require('../../utils/period-flow-image');
 const { exactAmount, posterMetrics } = require('../../utils/dark-fund-poster');
 const { showRewardedPreview } = require('../../utils/rewarded-preview');
 const { decorateGoldRecord } = require('../../utils/gold-finger-record');
-const accessPolicy = require('../../utils/access-policy');
 
 const YELLOW = '#ffe50a';
 const TREND_AREA_RED = '#ff3833';
@@ -31,8 +31,8 @@ function roundedUnitValue(value, unit) {
 }
 
 function formatRoundedUnit(value, unit, suffix = false) {
-  const text = Number(value).toFixed(unit.digits).replace(/\.?0+$/, '');
-  return `${text || '0'}${suffix ? unit.suffix : ''}`;
+  const text = value.toFixed(unit.digits).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1');
+  return `${text}${suffix ? unit.suffix : ''}`;
 }
 
 function independentMainGroup(row, unit, suffix = false) {
@@ -93,10 +93,9 @@ function periodFlow(result, size) {
   // Sum source precision first. Never reconstruct main from the two components.
   const totals = Object.fromEntries(fields.map(key => [key, rows.reduce((sum, row) => sum + Number(row[key]), 0)]));
   const unit = chooseUnit(Object.values(totals));
-  const prefix = size > 1 ? `${size}日` : '';
   return {
     flowHasData: true, unitLabel: unit.label,
-    summary: [{ label: `${prefix}主力净流入`, value: totals.main }, { label: `${prefix}散户流入`, value: -totals.main }]
+    summary: [{ label: `${size > 1 ? size + '日' : ''}主力净流入`, value: totals.main }, { label: `${size > 1 ? size + '日' : ''}散户流入`, value: -totals.main }]
       .map(item => ({ ...item, text: formatByUnit(item.value, unit), positive: item.value >= 0 })),
     dayBars: withDayBars([{ label: '主力明盘', value: totals.listed }, { label: '主力暗盘', value: totals.grey }, { label: '散户流入', value: -totals.main }]
       .map(item => ({ ...item, text: formatByUnit(item.value, unit) }))),
@@ -120,6 +119,8 @@ Page({
     summary: [],
     dayBars: [],
     flowHasData: false,
+    flowImages: {},
+    flowPreview: null,
     trendPanels: [],
     trendView: 3,
     rows: [],
@@ -127,6 +128,8 @@ Page({
     historySelected: null,
     historyModal: false,
     goldPreviewLoading: false,
+    watchlistSaved: false,
+    watchlistSaving: false,
     goldPreviewModal: false,
     goldPreviewRecords: [],
     goldPreviewIsToday: false,
@@ -153,13 +156,27 @@ Page({
     this.autoPosterWithQr = requestedPoster === 'qr';
     this.setData({ isOfficial });
     this.loadCloseAds();
+    const watchedCode = String(options?.watch || '');
+    if (/^\d{6}$/.test(watchedCode)) {
+      api.getWatchedStock(watchedCode)
+        .then(({ result, orderId, rankingDate }) => {
+          if (this._unloaded) return;
+          this.watchlistSource = { orderId, rankingDate };
+          this.setData({ watchlistSaved: true });
+          this.applyResult(result);
+        })
+        .catch(error => this.setData({ loading: false, error: darkFundError(error, '自选股加载失败') }));
+      return;
+    }
     const rankingStockCode = String(options && options.ranking || '').replace(/\D/g, '').slice(0, 6);
     if (rankingStockCode) {
       api.getDarkFundRankingResult(rankingStockCode)
         .then((payload) => {
           const result = payload && payload.result;
           if (!result || result.type !== 'close_snapshot' || !Array.isArray(result.days) || !result.days.length) throw new Error('榜单数据不存在');
+          this.watchlistSource = { rankingDate: result.tradeDate };
           this.applyResult(result);
+          this.loadWatchlistState(result.stockCode);
         })
         .catch((error) => this.setData({ loading: false, error: darkFundError(error, '加载失败，接口未返回错误详情') }));
       return;
@@ -170,9 +187,36 @@ Page({
       .then((order) => {
         const result = order && order.snapshot && order.snapshot.result;
         if (!result || result.type !== 'close_snapshot' || !Array.isArray(result.days) || !result.days.length) throw new Error('查询结果不存在');
+        this.watchlistSource = { orderId: this.orderId };
         this.applyResult(result);
+        this.loadWatchlistState(result.stockCode);
       })
       .catch((error) => this.setData({ loading: false, error: darkFundError(error, '加载失败，接口未返回错误详情') }));
+  },
+  loadWatchlistState(code) {
+    if (!store.isLogin()) return;
+    this.setData({ watchlistSaving: true });
+    api.getStockWatchlist().then(({ list }) => {
+      if (!this._unloaded) this.setData({ watchlistSaved: list.some(item => item.stockCode === code) });
+    }).catch(() => {}).finally(() => {
+      if (!this._unloaded) this.setData({ watchlistSaving: false });
+    });
+  },
+  toggleWatchlist() {
+    const code = this.data.result?.stockCode;
+    if (!code || this.data.watchlistSaving) return;
+    if (!store.isLogin()) return wx.navigateTo({ url: '/pages/login/login' });
+    const save = !this.data.watchlistSaved;
+    this.setData({ watchlistSaving: true });
+    api.setWatchedStock(code, save, save ? this.watchlistSource : undefined).then(({ saved }) => {
+      if (this._unloaded) return;
+      this.setData({ watchlistSaved: saved });
+      wx.showToast({ title: saved ? '已加入自选' : '已移出自选', icon: 'none' });
+    }).catch(error => {
+      if (!this._unloaded) wx.showToast({ title: darkFundError(error, '操作失败，请稍后再试'), icon: 'none' });
+    }).finally(() => {
+      if (!this._unloaded) this.setData({ watchlistSaving: false });
+    });
   },
   loadCloseAds() {
     api.getAppSettings().then((settings) => {
@@ -209,18 +253,19 @@ Page({
         wx.showToast({ title: '金手指入口暂未开放', icon: 'none' });
         return;
       }
-      // 服务包用户直接进入；其他用户仍以完整观看激励广告作为预览条件。
-      if (!accessPolicy.rewardedAdExempt(store.getUser())) {
-        const adUnitId = typeof settings.goldRewardedVideoAdUnitId === 'string'
-          ? settings.goldRewardedVideoAdUnitId : config.goldRewardedVideoAdUnitId;
-        this.goldPreviewAd = showRewardedPreview(wx, adUnitId);
-        const status = await this.goldPreviewAd.promise;
-        this.goldPreviewAd = null;
-        if (this._unloaded || status === 'cancelled') return;
-        if (status !== 'completed') {
-          wx.showToast({ title: status === 'skipped' ? '完整观看广告后可查看' : '广告暂不可用，请稍后重试', icon: 'none' });
-          return;
-        }
+      if (!await require('../../utils/paid-access').ensureAccess('gold') || this._unloaded) return;
+      const adUnitId = typeof settings.goldRewardedVideoAdUnitId === 'string'
+        ? settings.goldRewardedVideoAdUnitId : config.goldRewardedVideoAdUnitId;
+      const user = await store.syncMe();
+      if (this._unloaded) return;
+      const exempt = require('../../utils/access-policy').rewardedAdExempt(user);
+      this.goldPreviewAd = exempt ? null : showRewardedPreview(wx, adUnitId);
+      const status = exempt ? 'completed' : await this.goldPreviewAd.promise;
+      this.goldPreviewAd = null;
+      if (this._unloaded || status === 'cancelled') return;
+      if (status !== 'completed') {
+        wx.showToast({ title: status === 'skipped' ? '完整观看广告后可查看' : '广告暂不可用，请稍后重试', icon: 'none' });
+        return;
       }
       const payload = await api.getGoldFingerPreview();
       if (this._unloaded) return;
@@ -248,6 +293,8 @@ Page({
     result.days = days;
     result.dataTimeLabel = snapshotLabel(result).replace('快照时间未知', '时间未知');
     result.displayDataTime = snapshotDataTime(result);
+    result.sessionLabel = sessionLabel(result);
+    this.flowImageJobs = new Map();
     this.periodFlows = { main: periodFlow(result, 1), trend3: periodFlow(result, 3), trend5: periodFlow(result, 5) };
     const historyBars = historyChart(result).map(row => {
       const unit = chooseUnit([row.main, row.listed, row.grey]);
@@ -282,7 +329,8 @@ Page({
         text: hasData ? formatByUnit(latest.value, unit, true) : '—' };
     });
     this.setData({ historySummary: historySummary(result) });
-    this.setData({ historyBars, historySelected: historyBars[historyBars.length - 1], historyScroll: Math.max(0, historyBars.length * 36), historyModal: false, loading: false, result, fundView: 'main', ...this.periodFlows.main, trendPanels, trendView: 3, rows }, () => {
+    this.setData({ historyBars, historySelected: historyBars[historyBars.length - 1], historyScroll: Math.max(0, historyBars.length * 36), historyModal: false, loading: false, result, flowImages: {}, fundView: 'main', trendView: 3, ...this.periodFlows.main, trendPanels, rows }, () => {
+      wx.nextTick(() => this.prepareFlowImage('main').catch(() => {}));
       wx.nextTick(() => this.measureHistory());
       wx.nextTick(() => this.drawTrends());
       if (this.autoPosterWithoutQr) {
@@ -305,15 +353,51 @@ Page({
   switchFundView(event) {
     const fundView = String(event.currentTarget.dataset.view || 'main');
     if (!['main', 'trend3', 'trend5'].includes(fundView) || fundView === this.data.fundView) return;
-    this.setData({ fundView, ...this.periodFlows[fundView] });
+    this.setData({ fundView, ...this.periodFlows[fundView] }, () => this.prepareFlowImage(fundView).catch(() => {}));
   },
-  switchTrendView(event) {
-    const size = Number(event.currentTarget.dataset.size);
-    if (![3, 5].includes(size) || size === this.data.trendView) return;
-    this.setData({ trendView: size }, () => this.drawTrends());
+  prepareFlowImage(view) {
+    const flow = this.periodFlows[view];
+    if (this._unloaded || !flow.flowHasData) return Promise.resolve('');
+    if (this.data.flowImages[view]) return Promise.resolve(this.data.flowImages[view]);
+    const jobs = this.flowImageJobs;
+    if (jobs.has(view)) return jobs.get(view);
+    // Finish exporting one bitmap before repainting the same canvas for another period.
+    const job = (this.flowExportQueue || Promise.resolve()).then(async () => {
+      if (this._unloaded || jobs !== this.flowImageJobs) return '';
+      const file = await exportPeriodFlow(this, flow, view);
+      if (!file || this._unloaded || jobs !== this.flowImageJobs) return '';
+      this.setData({ flowImages: { ...this.data.flowImages, [view]: file } });
+      return file;
+    }).finally(() => jobs.delete(view));
+    this.flowExportQueue = job.catch(() => {});
+    jobs.set(view, job);
+    return job;
+  },
+  async previewPeriodFlow() {
+    const view = this.data.fundView;
+    if (this.flowPreviewPending) return;
+    this.flowPreviewPending = true;
+    try {
+      const file = await this.prepareFlowImage(view);
+      if (file && !this._unloaded && this.data.fundView === view) {
+        this.setData({ flowPreview: file });
+      }
+    } catch (error) {
+      if (!this._unloaded) wx.showToast({ title: '图片暂未打开，请重试', icon: 'none' });
+    } finally {
+      this.flowPreviewPending = false;
+    }
+  },
+  closeFlowPreview() {
+    if (this.data.flowPreview) this.setData({ flowPreview: null });
   },
   switchDetailView(event) {
     this.setData({ detailView: event.currentTarget.dataset.view === 'orders' ? 'orders' : 'core' });
+  },
+  switchTrendView(event) {
+    const trendView = Number(event.currentTarget.dataset.size);
+    if (![3, 5].includes(trendView) || trendView === this.data.trendView) return;
+    this.setData({ trendView }, () => wx.nextTick(() => this.drawTrends()));
   },
   changeDetailPage(event) {
     const page = this.data.detailPage + Number(event.currentTarget.dataset.step);
@@ -354,12 +438,17 @@ Page({
   },
   stopHistoryTap() {},
   onResize() {
+    if (this.periodFlows) {
+      this.flowImageJobs = new Map();
+      this.setData({ flowImages: {}, flowPreview: null }, () => wx.nextTick(() => this.prepareFlowImage(this.data.fundView).catch(() => {})));
+    }
     this.measureHistory();
     wx.nextTick(() => this.drawTrends());
   },
   drawTrends() {
-    const panel = this.data.trendPanels.find(item => item.size === this.data.trendView);
-    if (panel && panel.hasData) this.drawTrend(this.trends[`trend${panel.size}`], panel.id, panel.unit);
+    for (const panel of this.data.trendPanels) {
+      if (panel.hasData && panel.size === this.data.trendView) this.drawTrend(this.trends[`trend${panel.size}`], panel.id, panel.unit);
+    }
   },
   drawTrend(series, canvasId, unit) {
     wx.createSelectorQuery().in(this).select(`#${canvasId}`).fields({ node: true, size: true }).exec((result) => {
@@ -469,7 +558,7 @@ Page({
           dayBars: this.periodFlows.main.dayBars,
         });
         Promise.all([
-          Promise.resolve(null),
+          this.loadPosterImage(canvas, ['/images/dark-share-bg-v2.jpg', '../../images/dark-share-bg-v2.jpg'], '分享图背景'),
           withoutQr
             ? Promise.resolve(null)
             : this.loadPosterImage(canvas, ['/images/indicator-warehouse-mini-code.jpg', '../../images/indicator-warehouse-mini-code.jpg'], '小程序码'),
@@ -597,22 +686,13 @@ Page({
       context.restore();
     };
     const valueColor = (value) => Number(value) >= 0 ? '#ff4148' : '#00e4a8';
-    if (assets.backgroundImage) {
-      const imageRatio = assets.backgroundImage.width / assets.backgroundImage.height;
-      const targetRatio = width / height;
-      const sourceWidth = imageRatio > targetRatio ? assets.backgroundImage.height * targetRatio : assets.backgroundImage.width;
-      const sourceHeight = imageRatio > targetRatio ? assets.backgroundImage.height : assets.backgroundImage.width / targetRatio;
-      const sourceX = (assets.backgroundImage.width - sourceWidth) / 2;
-      const sourceY = (assets.backgroundImage.height - sourceHeight) / 2;
-      context.drawImage(assets.backgroundImage, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, width, height);
-    } else {
-      const background = context.createLinearGradient(0, 0, width, height);
-      background.addColorStop(0, '#101a22');
-      background.addColorStop(.55, '#14201d');
-      background.addColorStop(1, '#0b1116');
-      context.fillStyle = background;
-      context.fillRect(0, 0, width, height);
-    }
+    const imageRatio = assets.backgroundImage.width / assets.backgroundImage.height;
+    const targetRatio = width / height;
+    const sourceWidth = imageRatio > targetRatio ? assets.backgroundImage.height * targetRatio : assets.backgroundImage.width;
+    const sourceHeight = imageRatio > targetRatio ? assets.backgroundImage.height : assets.backgroundImage.width / targetRatio;
+    const sourceX = (assets.backgroundImage.width - sourceWidth) / 2;
+    const sourceY = (assets.backgroundImage.height - sourceHeight) / 2;
+    context.drawImage(assets.backgroundImage, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, width, height);
     const shade = context.createLinearGradient(0, 0, 0, height);
     shade.addColorStop(0, 'rgba(0,0,0,.12)'); shade.addColorStop(.42, 'rgba(0,0,0,.28)'); shade.addColorStop(1, 'rgba(0,0,0,.36)');
     context.fillStyle = shade; context.fillRect(0, 0, width, height);
