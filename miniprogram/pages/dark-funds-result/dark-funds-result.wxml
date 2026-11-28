@@ -21,7 +21,10 @@
       <view class="query-heading-info">
         <view class="hero-stock"><text class="stock-name">{{result.stockName}}</text><text class="stock-code">{{result.displayCode}}</text></view>
       </view>
-      <view class="query-complete">● 查询完成</view>
+      <view class="query-heading-actions">
+        <view class="query-complete">● 查询完成</view>
+        <button class="hero-poster-button" data-no-qr="true" bindtap="generateSharePoster">生成分享图</button>
+      </view>
       </view>
       <view class="hero-meta-row">
       <view class="header-meta">数据时间 {{result.displayDataTime}}</view>
@@ -40,51 +43,32 @@
     </view>
     <view class="card fund-card">
       <view class="fund-heading-row">
-      <view class="section-heading"><text>同花顺暗盘</text></view>
+      <view class="section-heading"><text>同花暗盘</text></view>
       <view class="segment-control fund-period-tabs">
         <view class="segment {{fundView === 'main' ? 'active' : ''}}" data-view="main" bindtap="switchFundView">1日</view>
         <view class="segment {{fundView === 'trend3' ? 'active' : ''}}" data-view="trend3" bindtap="switchFundView">3日</view>
         <view class="segment {{fundView === 'trend5' ? 'active' : ''}}" data-view="trend5" bindtap="switchFundView">5日</view>
       </view>
       </view>
-      <view wx:if="{{flowHasData}}" class="one-day-flow">
-        <view class="one-day-menu" aria-disabled="true">
-          <view class="one-day-menu-item">看点</view>
-          <view class="one-day-menu-item">资讯</view>
-          <view class="one-day-menu-item">盘口</view>
-          <view class="one-day-menu-item selected" aria-current="true">资金<view class="one-day-menu-indicator"></view></view>
-          <view class="one-day-menu-item">社区</view>
-          <view class="one-day-menu-item">简况(F10)</view>
-        </view>
-        <view class="one-day-title">
-          <view class="one-day-title-mark"></view>
-          <text>主力流向({{unitLabel}})</text>
-          <view class="one-day-title-arrow" aria-hidden="true"></view>
-          <view class="one-day-info" role="button" aria-label="主力流向说明" bindtap="showDayFlowInfo"><view class="one-day-info-glyph" aria-hidden="true"><view class="one-day-info-dot"></view><view class="one-day-info-stem"></view></view></view>
-          <view class="one-day-hk-link" aria-disabled="true"><text>查看港资动向</text><view class="one-day-hk-arrow"></view></view>
-        </view>
-        <view class="one-day-summary">
-          <view wx:for="{{summary}}" wx:key="label" class="one-day-summary-item"><text>{{item.label}}</text><text class="one-day-total {{item.positive ? 'positive' : 'negative'}}">{{item.text}}</text></view>
-        </view>
-        <view class="one-day-chart">
-          <view class="one-day-zero main"></view><view class="one-day-zero retail"></view>
-          <view wx:for="{{dayBars}}" wx:key="label" class="one-day-column">
-            <view class="one-day-bar {{item.positive ? 'positive' : 'negative'}}" style="left:{{item.center}}%;height:{{item.height}}%"></view>
-            <text wx:if="{{item.positive}}" class="one-day-value positive" style="left:{{item.center}}%;bottom:{{item.labelOffset}}%">{{item.text}}</text>
-            <text wx:if="{{!item.positive}}" class="one-day-value negative" style="left:{{item.center}}%;top:{{item.labelOffset}}%">{{item.text}}</text>
-            <text class="one-day-name" style="left:{{item.center}}%">{{item.label}}</text>
-          </view>
-        </view>
-      </view>
-      <view wx:else class="trend-empty">历史数据不足，暂时无法绘制该周期</view>
+      <include src="./period-flow.wxml" />
     </view>
-    <view wx:for="{{trendPanels}}" wx:key="size" class="card period-trend-card">
-      <view class="detail-title">{{item.size}}日暗盘趋势</view>
-      <view class="trend-summary"><text>{{item.size}}日暗盘净流入</text><text class="trend-value {{item.positive ? 'up' : 'down'}}">{{item.text}}</text></view>
-      <view wx:if="{{item.hasData}}" class="trend-chart-wrap">
-        <canvas type="2d" id="{{item.id}}" class="trend-canvas"></canvas>
+    <view class="card period-trend-card">
+      <view class="period-trend-heading">
+        <view class="detail-title">3日5日暗盘趋势</view>
+        <view class="period-trend-tabs">
+          <view class="period-trend-tab {{trendView === 3 ? 'active' : ''}}" data-size="3" bindtap="switchTrendView">3日</view>
+          <view class="period-trend-tab {{trendView === 5 ? 'active' : ''}}" data-size="5" bindtap="switchTrendView">5日</view>
+        </view>
       </view>
-      <view wx:else class="trend-empty">历史数据不足，暂时无法绘制该周期</view>
+      <block wx:for="{{trendPanels}}" wx:key="size">
+        <view wx:if="{{trendView === item.size}}">
+          <view class="trend-summary"><text>{{item.size}}日暗盘净流入</text><text class="trend-value {{item.positive ? 'up' : 'down'}}">{{item.text}}</text></view>
+          <view wx:if="{{item.hasData}}" class="trend-chart-wrap">
+            <canvas type="2d" id="{{item.id}}" class="trend-canvas"></canvas>
+          </view>
+          <view wx:else class="trend-empty">历史数据不足，暂时无法绘制该周期</view>
+        </view>
+      </block>
     </view>
     <view class="card history-card">
       <view class="detail-title">30日主力趋势与 GS 信号</view>
@@ -135,6 +119,8 @@
     </view>
     <view class="detail-pagination"><button disabled="{{detailPage <= 1}}" data-step="-1" bindtap="changeDetailPage">上一页</button><button disabled="{{detailPage >= detailPages}}" data-step="1" bindtap="changeDetailPage">下一页</button></view>
     <view class="disclaimer">数据和图表来自互联网，由AI生成，仅供参考，不构成投资建议</view>
+    <module-links current="dark" />
     <canvas type="2d" id="sharePosterCanvas" class="share-poster-canvas"></canvas>
   </block>
 </view>
+<persistent-tab-bar />

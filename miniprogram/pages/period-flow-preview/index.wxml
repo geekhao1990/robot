@@ -1,0 +1,17 @@
+<view class="viewer" bindtap="closePreview">
+  <view wx:if="{{width}}" class="frame" style="width:{{width}}px;height:{{height}}px;" catchlongpress="showSaveMenu">
+    <snapshot wx:if="{{nativeSnapshot}}" id="chartSnapshot" mode="view" class="chart-snapshot">
+      <view class="one-day-flow"><include src="../dark-funds-result/period-flow.wxml" /></view>
+    </snapshot>
+    <view wx:else class="one-day-flow" data-view="{{fundView}}">
+      <include src="../dark-funds-result/period-flow.wxml" />
+      <canvas type="2d" id="periodFlowCanvas" class="save-canvas"></canvas>
+    </view>
+  </view>
+  <snapshot wx:if="{{exportFrame}}" id="exportSnapshot" mode="view" class="export-snapshot"
+    style="width:{{exportFrame.width}}px;height:{{exportFrame.height}}px;">
+    <view class="one-day-flow export-chart" style="width:{{width}}px;height:{{height}}px;transform:scale({{exportFrame.scale}});">
+      <include src="../dark-funds-result/period-flow.wxml" />
+    </view>
+  </snapshot>
+</view>

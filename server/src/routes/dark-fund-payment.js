@@ -2,7 +2,8 @@ const crypto = require('crypto');
 const db = require('../db');
 const auth = require('../auth');
 const wechatPay = require('../wechat-pay');
-const { addManualDarkFundQuota, refreshDarkFundQuota, activateCloseDarkFund, closeDarkFundActiveAt, closeDarkFundDailyLimit } = require('../membership');
+const { addManualDarkFundQuota, refreshDarkFundQuota, activateCloseDarkFund, activateCourse, closeDarkFundActiveAt, closeDarkFundDailyLimit, serviceActiveAt } = require('../membership');
+const { trialRemaining } = require('../dark-fund-trial');
 const { pubUser, reviewModeApplies } = require('../util');
 const { pushNotification } = require('../notifications');
 const { PRODUCTS, paymentOrderView } = require('../payment-orders');
@@ -32,15 +33,22 @@ function activateOrder(data, order, transactionId) {
   if (product && product.quota) {
     addManualDarkFundQuota(user, product.quota);
     user.darkFundEnabled = true;
+  } else if (order.product === 'course_month') {
+    const now = Date.now();
+    activateCourse(user, 30, now);
+    // Honor an already-created legacy order, never attach gold to new orders.
+    if (order.goldDays === 30) user.goldExpire = Math.max(Number(user.goldExpire) || 0, user.courseExpire);
   } else if (product && product.days) {
     activateCloseDarkFund(user, Date.now(), product.days);
-    // 权益随新订单保存，旧包月订单不追溯附赠金手指。
+    // Only explicit legacy order promises remain; new SKUs have no goldDays.
     if (order.goldDays === 30 && order.product === 'dark_fund_month') {
-      user.goldExpire = Math.max(Number(user.goldExpire) || 0, Date.now()) + 30 * DAY_MS;
+      user.goldExpire = order.rulesVersion >= 2
+        ? Math.max(Number(user.goldExpire) || 0, user.darkFundCloseExpire)
+        : Math.max(Number(user.goldExpire) || 0, Date.now()) + 30 * DAY_MS;
     }
   } else if (order.product === PRODUCTS.gold_year.id) {
     const now = Date.now();
-    user.goldExpire = Math.max(Number(user.goldExpire) || 0, now) + 360 * DAY_MS;
+    user.goldExpire = Math.max(Number(user.goldExpire) || 0, now) + (order.rulesVersion >= 2 ? 365 : 360) * DAY_MS;
   } else {
     throw Object.assign(new Error('支付商品无效'), { status: 400 });
   }
@@ -52,14 +60,16 @@ function activateOrder(data, order, transactionId) {
     ? {
       type: 'gold_opened',
       title: '金手指已开通',
-      content: '99元金手指会员购买成功，有效期已增加360天。',
+      content: `${(order.amount / 100).toFixed(2)}元购买成功，金手指有效期已增加${order.rulesVersion >= 2 ? 365 : 360}天，查看需观看激励广告。`,
       targetType: 'gold',
       dedupeKey: `gold-payment:${order.id}`,
     }
-    : {
+    : order.product === 'course_month' ? {
+      type: 'gold_opened', title: '直播课已开通', content: '直播课有效期已增加30天，收费课程可直接领取。', targetType: 'none', dedupeKey: `course-payment:${order.id}`,
+    } : {
       type: 'dark_recharge',
       title: product.days ? '普通查询套餐已开通' : '暗盘查询次数到账',
-      content: product.days ? `${(order.amount / 100).toFixed(2)}元购买成功，普通查询有效期已增加${product.days}天。${order.goldDays === 30 ? '金手指有效期已增加30天。' : ''}` : `${(order.amount / 100).toFixed(2)}元购买成功，已增加${product.quota}次长期有效暗盘查询。`,
+      content: product.days ? `${(order.amount / 100).toFixed(2)}元购买成功，普通查询有效期已增加${product.days}天。` : `${(order.amount / 100).toFixed(2)}元购买成功，已增加${product.quota}次长期有效暗盘查询。`,
       targetType: 'dark_history',
       dedupeKey: `dark-fund-payment:${order.id}`,
     };
@@ -73,12 +83,14 @@ function publicOrder(order, user) {
   return {
     ...paymentOrderView(order),
     creditedQuota: Number((PRODUCTS[order.product] || {}).quota) || 0,
-    remaining: quota.total,
+    remaining: quota.total + trialRemaining(user),
     closeMonthlyActive: closeDarkFundActiveAt(user),
     closeDailyLimit: closeDarkFundDailyLimit(user),
     closeMonthlyExpireAt: Number(user.darkFundCloseExpire) || 0,
     expiringRemaining: quota.service,
-    permanentRemaining: quota.manual,
+    permanentRemaining: quota.manual + trialRemaining(user),
+    serviceExpireAt: Number(user.serviceExpire) || 0,
+    darkFundUnlimited: serviceActiveAt(user),
     user: pubUser(user),
   };
 }
@@ -110,6 +122,8 @@ module.exports = function register(router, HttpError) {
       product: product.id,
       amount: product.amount,
       goldDays: product.goldDays || 0,
+      rulesVersion: 2,
+      productName: product.orderName,
       status: 'CREATED',
       createdAt: Date.now(),
     };
@@ -154,11 +168,9 @@ module.exports = function register(router, HttpError) {
     return publicOrder(order, user);
   };
 
-  router.post('/api/dark-funds/purchase-orders', (ctx) => createOrder(ctx, PRODUCTS.dark_fund_once));
-  router.get('/api/dark-funds/purchase-orders/:id', (ctx) => getOrder(ctx, PRODUCTS.dark_fund_once));
   router.post('/api/dark-funds/topup-orders', (ctx) => {
     const sku = String((ctx.body || {}).sku || '').trim();
-    const product = [PRODUCTS.dark_fund_10, PRODUCTS.dark_fund_week, PRODUCTS.dark_fund_month].find((item) => item.id === sku);
+    const product = PRODUCTS.dark_fund_10.id === sku ? PRODUCTS.dark_fund_10 : null;
     if (!product) throw new HttpError(400, '请选择有效的暗盘次数套餐');
     return createOrder(ctx, product);
   });
@@ -169,8 +181,13 @@ module.exports = function register(router, HttpError) {
     if (!product) throw new HttpError(404, '支付订单不存在');
     return getOrder(ctx, product);
   });
-  router.post('/api/gold/purchase-orders', (ctx) => createOrder(ctx, PRODUCTS.gold_year));
+  router.post('/api/gold/purchase-orders', (ctx) => {
+    authenticatedUser(ctx);
+    throw new HttpError(410, '金手指已向注册用户免费开放，无需购买');
+  });
   router.get('/api/gold/purchase-orders/:id', (ctx) => getOrder(ctx, PRODUCTS.gold_year));
+  router.post('/api/course/purchase-orders', (ctx) => createOrder(ctx, PRODUCTS.course_month));
+  router.get('/api/course/purchase-orders/:id', (ctx) => getOrder(ctx, PRODUCTS.course_month));
 
   router.get('/api/payment-orders', (ctx) => {
     const user = authenticatedUser(ctx);

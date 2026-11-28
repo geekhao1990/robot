@@ -38,6 +38,13 @@ function activateCloseDarkFund(user, now = Date.now(), days = 30) {
   return user;
 }
 
+function activateCourse(user, days = 30, now = Date.now()) {
+  if (!user || ![30, 365].includes(days)) throw new Error('课程会员期限须为30天或365天');
+  user.courseExpire = Math.max(Number(user.courseExpire) || 0, now) + days * DAY_MS;
+  user.darkFundEnabled = true;
+  return user;
+}
+
 function closeDarkFundDay(now = Date.now()) {
   return new Date(now + 8 * 3600 * 1000).toISOString().slice(0, 10);
 }
@@ -141,8 +148,9 @@ function consumeDarkFundQuota(user, now = Date.now()) {
 
 function refundDarkFundQuota(user, source, now = Date.now()) {
   if (!user || !source) return refreshDarkFundQuota(user, now);
+  if (source === 'service_unlimited') return refreshDarkFundQuota(user, now);
   if (source === 'ordinary_trial') {
-    user.darkFundTrialRemaining = 1;
+    user.darkFundTrialRemaining = Math.min(Number(user.darkFundTrialGranted) || 1, (Number(user.darkFundTrialRemaining) || 0) + 1);
     return refreshDarkFundQuota(user, now);
   }
   refreshDarkFundQuota(user, now);
@@ -171,6 +179,7 @@ function activateService(user, planId, now = Date.now()) {
 }
 
 module.exports = {
+  activateCourse,
   closeDarkFundDay,
   closeDarkFundDailyLimit,
   assertCloseDarkFundDailyLimit,

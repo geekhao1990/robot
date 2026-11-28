@@ -6,6 +6,7 @@ const { rollingHistory, snapshotLabel, snapshotDataTime, historyChart, historySu
 const { exactAmount, posterMetrics } = require('../../utils/dark-fund-poster');
 const { showRewardedPreview } = require('../../utils/rewarded-preview');
 const { decorateGoldRecord } = require('../../utils/gold-finger-record');
+const accessPolicy = require('../../utils/access-policy');
 
 const YELLOW = '#ffe50a';
 const TREND_AREA_RED = '#ff3833';
@@ -30,7 +31,8 @@ function roundedUnitValue(value, unit) {
 }
 
 function formatRoundedUnit(value, unit, suffix = false) {
-  return `${value.toFixed(unit.digits)}${suffix ? unit.suffix : ''}`;
+  const text = Number(value).toFixed(unit.digits).replace(/\.?0+$/, '');
+  return `${text || '0'}${suffix ? unit.suffix : ''}`;
 }
 
 function independentMainGroup(row, unit, suffix = false) {
@@ -91,9 +93,10 @@ function periodFlow(result, size) {
   // Sum source precision first. Never reconstruct main from the two components.
   const totals = Object.fromEntries(fields.map(key => [key, rows.reduce((sum, row) => sum + Number(row[key]), 0)]));
   const unit = chooseUnit(Object.values(totals));
+  const prefix = size > 1 ? `${size}日` : '';
   return {
     flowHasData: true, unitLabel: unit.label,
-    summary: [{ label: '主力净流入', value: totals.main }, { label: '散户流入', value: -totals.main }]
+    summary: [{ label: `${prefix}主力净流入`, value: totals.main }, { label: `${prefix}散户流入`, value: -totals.main }]
       .map(item => ({ ...item, text: formatByUnit(item.value, unit), positive: item.value >= 0 })),
     dayBars: withDayBars([{ label: '主力明盘', value: totals.listed }, { label: '主力暗盘', value: totals.grey }, { label: '散户流入', value: -totals.main }]
       .map(item => ({ ...item, text: formatByUnit(item.value, unit) }))),
@@ -118,6 +121,7 @@ Page({
     dayBars: [],
     flowHasData: false,
     trendPanels: [],
+    trendView: 3,
     rows: [],
     historyBars: [],
     historySelected: null,
@@ -205,16 +209,18 @@ Page({
         wx.showToast({ title: '金手指入口暂未开放', icon: 'none' });
         return;
       }
-      // No goldAccess/member check: this entrance grants an ad-supported preview only.
-      const adUnitId = typeof settings.goldRewardedVideoAdUnitId === 'string'
-        ? settings.goldRewardedVideoAdUnitId : config.goldRewardedVideoAdUnitId;
-      this.goldPreviewAd = showRewardedPreview(wx, adUnitId);
-      const status = await this.goldPreviewAd.promise;
-      this.goldPreviewAd = null;
-      if (this._unloaded || status === 'cancelled') return;
-      if (status !== 'completed') {
-        wx.showToast({ title: status === 'skipped' ? '完整观看广告后可查看' : '广告暂不可用，请稍后重试', icon: 'none' });
-        return;
+      // 服务包用户直接进入；其他用户仍以完整观看激励广告作为预览条件。
+      if (!accessPolicy.rewardedAdExempt(store.getUser())) {
+        const adUnitId = typeof settings.goldRewardedVideoAdUnitId === 'string'
+          ? settings.goldRewardedVideoAdUnitId : config.goldRewardedVideoAdUnitId;
+        this.goldPreviewAd = showRewardedPreview(wx, adUnitId);
+        const status = await this.goldPreviewAd.promise;
+        this.goldPreviewAd = null;
+        if (this._unloaded || status === 'cancelled') return;
+        if (status !== 'completed') {
+          wx.showToast({ title: status === 'skipped' ? '完整观看广告后可查看' : '广告暂不可用，请稍后重试', icon: 'none' });
+          return;
+        }
       }
       const payload = await api.getGoldFingerPreview();
       if (this._unloaded) return;
@@ -276,7 +282,7 @@ Page({
         text: hasData ? formatByUnit(latest.value, unit, true) : '—' };
     });
     this.setData({ historySummary: historySummary(result) });
-    this.setData({ historyBars, historySelected: historyBars[historyBars.length - 1], historyScroll: Math.max(0, historyBars.length * 36), historyModal: false, loading: false, result, fundView: 'main', ...this.periodFlows.main, trendPanels, rows }, () => {
+    this.setData({ historyBars, historySelected: historyBars[historyBars.length - 1], historyScroll: Math.max(0, historyBars.length * 36), historyModal: false, loading: false, result, fundView: 'main', ...this.periodFlows.main, trendPanels, trendView: 3, rows }, () => {
       wx.nextTick(() => this.measureHistory());
       wx.nextTick(() => this.drawTrends());
       if (this.autoPosterWithoutQr) {
@@ -300,6 +306,11 @@ Page({
     const fundView = String(event.currentTarget.dataset.view || 'main');
     if (!['main', 'trend3', 'trend5'].includes(fundView) || fundView === this.data.fundView) return;
     this.setData({ fundView, ...this.periodFlows[fundView] });
+  },
+  switchTrendView(event) {
+    const size = Number(event.currentTarget.dataset.size);
+    if (![3, 5].includes(size) || size === this.data.trendView) return;
+    this.setData({ trendView: size }, () => this.drawTrends());
   },
   switchDetailView(event) {
     this.setData({ detailView: event.currentTarget.dataset.view === 'orders' ? 'orders' : 'core' });
@@ -347,9 +358,8 @@ Page({
     wx.nextTick(() => this.drawTrends());
   },
   drawTrends() {
-    for (const panel of this.data.trendPanels) {
-      if (panel.hasData) this.drawTrend(this.trends[`trend${panel.size}`], panel.id, panel.unit);
-    }
+    const panel = this.data.trendPanels.find(item => item.size === this.data.trendView);
+    if (panel && panel.hasData) this.drawTrend(this.trends[`trend${panel.size}`], panel.id, panel.unit);
   },
   drawTrend(series, canvasId, unit) {
     wx.createSelectorQuery().in(this).select(`#${canvasId}`).fields({ node: true, size: true }).exec((result) => {
@@ -459,7 +469,7 @@ Page({
           dayBars: this.periodFlows.main.dayBars,
         });
         Promise.all([
-          this.loadPosterImage(canvas, ['/images/dark-share-bg-v2.jpg', '../../images/dark-share-bg-v2.jpg'], '分享图背景'),
+          Promise.resolve(null),
           withoutQr
             ? Promise.resolve(null)
             : this.loadPosterImage(canvas, ['/images/indicator-warehouse-mini-code.jpg', '../../images/indicator-warehouse-mini-code.jpg'], '小程序码'),
@@ -587,13 +597,22 @@ Page({
       context.restore();
     };
     const valueColor = (value) => Number(value) >= 0 ? '#ff4148' : '#00e4a8';
-    const imageRatio = assets.backgroundImage.width / assets.backgroundImage.height;
-    const targetRatio = width / height;
-    const sourceWidth = imageRatio > targetRatio ? assets.backgroundImage.height * targetRatio : assets.backgroundImage.width;
-    const sourceHeight = imageRatio > targetRatio ? assets.backgroundImage.height : assets.backgroundImage.width / targetRatio;
-    const sourceX = (assets.backgroundImage.width - sourceWidth) / 2;
-    const sourceY = (assets.backgroundImage.height - sourceHeight) / 2;
-    context.drawImage(assets.backgroundImage, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, width, height);
+    if (assets.backgroundImage) {
+      const imageRatio = assets.backgroundImage.width / assets.backgroundImage.height;
+      const targetRatio = width / height;
+      const sourceWidth = imageRatio > targetRatio ? assets.backgroundImage.height * targetRatio : assets.backgroundImage.width;
+      const sourceHeight = imageRatio > targetRatio ? assets.backgroundImage.height : assets.backgroundImage.width / targetRatio;
+      const sourceX = (assets.backgroundImage.width - sourceWidth) / 2;
+      const sourceY = (assets.backgroundImage.height - sourceHeight) / 2;
+      context.drawImage(assets.backgroundImage, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, width, height);
+    } else {
+      const background = context.createLinearGradient(0, 0, width, height);
+      background.addColorStop(0, '#101a22');
+      background.addColorStop(.55, '#14201d');
+      background.addColorStop(1, '#0b1116');
+      context.fillStyle = background;
+      context.fillRect(0, 0, width, height);
+    }
     const shade = context.createLinearGradient(0, 0, 0, height);
     shade.addColorStop(0, 'rgba(0,0,0,.12)'); shade.addColorStop(.42, 'rgba(0,0,0,.28)'); shade.addColorStop(1, 'rgba(0,0,0,.36)');
     context.fillStyle = shade; context.fillRect(0, 0, width, height);

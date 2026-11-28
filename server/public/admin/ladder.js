@@ -40,8 +40,9 @@ function renderAiMedia() {
     </section>
   </div>`;
   const status = document.getElementById('aiMediaRankingStatus');
-  refreshMiddayRankingStatus();
-  api('/api/admin/dark-fund-ranking').then(data=>{
+  if (typeof refreshMiddayRankingStatus === 'function') refreshMiddayRankingStatus();
+  const page = typeof adminPage !== 'undefined' ? adminPage : null;
+  api('/api/admin/dark-fund-ranking', page ? { signal: page.controller.signal } : {}).then(data=>{
     status.textContent=data.sync && data.sync.running ? '榜单正在更新，请完成后生成内容' : data.ranking ? `当前榜单：${data.ranking.tradeDate}` : '暂无榜单，请先在功能设置中生成暗盘榜';
   }).catch(error=>{status.textContent=error.message||'榜单状态读取失败';});
 }
@@ -74,10 +75,12 @@ function renderLadder(kind = 'ladder') {
   <div id="mediaWording"></div>
   <div id="ladderOutput" style="margin-top:20px"></div>`;
   renderMediaReview();
-  api('/api/admin/ladder/config').then(c=>{
+  const page = typeof adminPage === 'undefined' ? null : adminPage;
+  api('/api/admin/ladder/config', page ? { signal: page.controller.signal } : {}).then(c=>{
+    if (page && page !== adminPage) return;
     const el=document.getElementById('ladderConfig');
     if(el) el.textContent=`DeepSeek：${c.deepseekConfigured?'已配置':'未配置'}；模型：${c.model}。未配置时仍可粘贴JSON绘图。`;
-  }).catch(e=>showAdminToast(e.message,'error'));
+  }).catch(e=>{if (!page || page === adminPage) showAdminToast(e.message,'error');});
 }
 function invalidateLadder(resetWording=true){ladderRevision++;if(resetWording)resetMediaWording();const el=document.getElementById('ladderOutput');if(el)el.innerHTML='';}
 async function loadLadderImage(input){

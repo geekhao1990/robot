@@ -36,6 +36,12 @@ let state = {
   read: { notify: {}, conv: {} },
 };
 
+function sanitizeUser(user) {
+  if (!user || typeof user !== 'object') return user;
+  const { desc, profileDescCustomized, ...safe } = user;
+  return safe;
+}
+
 function load(key, fallback) {
   try {
     const v = wx.getStorageSync(key);
@@ -146,7 +152,8 @@ function startReactionSync() {
 
 function init() {
   state.token = load(KEY.TOKEN, null);
-  state.user = load(KEY.USER, null);
+  state.user = sanitizeUser(load(KEY.USER, null));
+  save(KEY.USER, state.user);
   state.likes = load(KEY.LIKES, {});
   state.collects = load(KEY.COLLECTS, {});
   state.follows = load(KEY.FOLLOWS, {});
@@ -185,10 +192,10 @@ function getUser() {
   return state.user;
 }
 function setUser(user) {
-  state.user = user;
-  save(KEY.USER, user);
+  state.user = sanitizeUser(user);
+  save(KEY.USER, state.user);
   const app = getApp();
-  if (app) app.globalData.userInfo = user;
+  if (app) app.globalData.userInfo = state.user;
 }
 function isLogin() {
   return !!state.user && (!authRemote() || !!state.token);
@@ -257,12 +264,12 @@ function syncMe() {
 }
 
 function updateProfile(profile) {
+  const { desc, profileDescCustomized, password, confirmPassword, ...safeProfile } = profile || {};
   if (!authRemote()) {
-    const { password, confirmPassword, ...safeProfile } = profile || {};
     setUser({ ...state.user, ...safeProfile });
     return Promise.resolve(state.user);
   }
-  return getApi().updateMyProfile(profile).then((result) => {
+  return getApi().updateMyProfile(safeProfile).then((result) => {
     if (result && result.user) setUser(result.user);
     return state.user;
   });

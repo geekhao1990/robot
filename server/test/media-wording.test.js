@@ -38,14 +38,15 @@ test('individual deselection and manual text are respected; facts and limits val
 test('ladder waits for wording confirmation; JSON edits invalidate it; dragon draws directly',async()=>{
   const elements={};for(const id of ['content','ladderConfig','ladderJson','ladderOutput','mediaWording'])elements[id]={innerHTML:'',value:'',appendChild(){}};
   let draws=0;const errors=[];
-  const ctx=make({document:{getElementById:id=>elements[id],createElement:()=>({style:{}})},api:async(url,opts)=>opts?{data:JSON.parse(opts.body).data}:{},confirm:()=>true,showAdminToast:e=>errors.push(e)});
+  const ctx=make({document:{getElementById:id=>elements[id],createElement:()=>({style:{}})},api:async(url,opts)=>opts?{data:JSON.parse(opts.body).data}:{},confirm:()=>true,prompt:()=> '指标仓库',showAdminToast:e=>errors.push(e)});
   vm.runInNewContext(read('ladder.js'),ctx);
   ctx.drawLadder=ctx.drawDragon=async()=>{draws++;return {toDataURL:()=>''};};
   ctx.renderLadder();elements.ladderJson.value=JSON.stringify(sample);
   await ctx.confirmLadder({});assert.equal(draws,0);assert.match(elements.mediaWording.innerHTML,/A 保留原文/);
   ctx.selectMediaWording('C');await ctx.confirmLadder({},true);assert.equal(draws,1);
   ctx.invalidateLadder();assert.equal(elements.mediaWording.innerHTML,'');
-  await ctx.confirmLadder({},true);assert.equal(draws,1);assert.match(errors[0],/JSON已变更/);
+  elements.ladderJson.value=JSON.stringify({...sample,date:'2026-10-10'});
+  await ctx.confirmLadder({},true);assert.equal(draws,1);assert.ok(errors.some(error=>/JSON已变更/.test(error)),errors.join(' | '));
   ctx.renderLadder('dragon');elements.ladderJson.value=JSON.stringify(sample);
   await ctx.confirmLadder({});assert.equal(draws,2);assert.equal(elements.mediaWording.innerHTML,'');
 });

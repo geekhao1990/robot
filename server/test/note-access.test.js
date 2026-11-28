@@ -17,6 +17,12 @@ test('普通可见笔记不受暗盘隐私规则影响', () => {
   assert.equal(canViewNote(data, { id: 'n1', visible: true }, null), true);
   assert.equal(canViewNote(data, { id: 'n2', visible: false }, { id: 'u1' }), false);
 });
+test('公开暗盘分类帖子会被置顶识别，但不应用订单隐私限制', () => {
+  const note = { id: 'daily_free', type: 'material', category: '暗盘', visible: true };
+  assert.equal(isDarkFundNote(note), true);
+  assert.equal(darkFundOwnerId({ darkFundOrders: [] }, note), '');
+  assert.equal(canViewNote({ darkFundOrders: [] }, note, null), true);
+});
 
 test('已从笔记列表删除的暗盘结果仍可由下单用户从订单快照查看', () => {
   const snapshotNote = { id: 'dark_DF002', visible: true, tags: ['暗盘资金'], title: '历史结果' };

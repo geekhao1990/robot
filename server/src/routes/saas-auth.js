@@ -8,7 +8,7 @@ const codes = new Map();
 const sends = new Map();
 
 function fullAccess(user) {
-  return Boolean(user && user.darkFundEnabled === true && user.decisionPioneerEnabled === true && goldAccess(user));
+  return Boolean(user && (Number(user.serviceExpire) > Date.now() || (user.darkFundEnabled === true && user.decisionPioneerEnabled === true && Number(user.goldExpire) > Date.now())));
 }
 
 function phoneOf(user) {

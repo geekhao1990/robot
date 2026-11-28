@@ -5,11 +5,9 @@ const { quickEntries } = require('../utils/function-entries');
 const giftCardFocus = require('../utils/gift-card-focus');
 
 function makeList(settings = {}) {
-  const middle = {
-    action: 'quickEntry',
-    text: '功能入口',
-    plus: true,
-  };
+  const middle = settings.reviewModeEnabled === true
+    ? { spacer: true }
+    : { action: 'quickEntry', text: '功能入口', plus: true };
   return [
     { pagePath: '/pages/index/index', text: '首页' },
     { pagePath: '/pages/tutorials/tutorials', text: '怎么用' },
@@ -64,6 +62,9 @@ Component({
       this.setData({ unread, unreadLabel: unread > 99 ? '99+' : unread ? String(unread) : '' });
     },
     refreshBadge() {
+      const settingsSequence = (this._syncSequence || 0) + 1;
+      this._syncSequence = settingsSequence;
+      this.refreshSettings(settingsSequence, 0);
       if (!store.isLogin()) { this.setUnread(0); return Promise.resolve(); }
       const userId = store.getUser().id;
       if (this._badgeUserId !== userId) { this._badgeUserId = userId; this.setUnread(0); }
@@ -73,10 +74,15 @@ Component({
         if (sequence !== this._badgeSequence) return;
         if (!store.isLogin() || store.getUser().id !== userId) { this.setUnread(0); return; }
         this.setUnread(result && result.unread);
+        const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
+        const page = pages.length ? pages[pages.length - 1] : null;
+        if (page && typeof page.applyNotificationVisibility === 'function') {
+          page.applyNotificationVisibility(result && result.hidden === true, result && result.unread);
+        }
       }).catch(() => {});
     },
     syncRole() {
-      const pages = getCurrentPages();
+      const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
       const route = pages.length ? '/' + pages[pages.length - 1].route : '';
       this.setData({ selected: this.data.list.findIndex(item => item.pagePath === route) });
       const sequence = (this._syncSequence || 0) + 1;
@@ -87,6 +93,7 @@ Component({
     },
 
     refreshSettings(sequence, attempt) {
+      if (typeof api.getAppSettings !== 'function') return;
       api.getAppSettings().then((settings) => {
         if (sequence !== this._syncSequence) return;
         this.applySettings(settings);
@@ -97,7 +104,24 @@ Component({
     },
 
     applySettings(settings) {
-        this.setData({ list: makeList(settings), quickEntries: quickEntries(settings) });
+      const entries = quickEntries(settings);
+      this.setData({
+        list: makeList(settings),
+        quickEntries: entries,
+        ...(entries.length ? {} : { quickVisible: false }),
+      });
+      const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
+      const page = pages.length ? pages[pages.length - 1] : null;
+      if (page && typeof page.loadGoldEntrySettings === 'function') {
+        page.loadGoldEntrySettings();
+      }
+      const shortcuts = page && typeof page.selectComponent === 'function'
+        ? page.selectComponent('#module-shortcuts')
+        : null;
+      if (shortcuts && typeof shortcuts.update === 'function') {
+        shortcuts._settings = settings;
+        shortcuts.update();
+      }
     },
 
     openQuickEntry() {
@@ -127,16 +151,16 @@ Component({
 
     openGiftModal() {
       this.setData({ giftModalVisible: true, customerServiceVisible: false, giftInputFocused: false }, () => {
-        giftCardFocus.schedule(this);
+        if (giftCardFocus.schedule) giftCardFocus.schedule(this);
       });
     },
     closeGiftModal() {
       if (this.data.redeemingGift) return;
-      giftCardFocus.stop(this);
+      if (giftCardFocus.stop) giftCardFocus.stop(this);
       this.setData({ giftModalVisible: false });
     },
     openCustomerService() {
-      giftCardFocus.stop(this);
+      if (giftCardFocus.stop) giftCardFocus.stop(this);
       this.setData({ customerServiceVisible: true, giftModalVisible: false });
     },
     closeCustomerService() {
@@ -146,7 +170,7 @@ Component({
       this.setData({ giftCode: event.detail.value });
     },
     onGiftInputFocus() {
-      giftCardFocus.confirm(this);
+      if (giftCardFocus.confirm) giftCardFocus.confirm(this);
     },
     onGiftInputBlur() {
       this._giftInputFocusConfirmed = false;
@@ -163,7 +187,7 @@ Component({
       api.redeemGiftCard(code).then((result) => {
         store.setUser(result.user);
         const detail = result.days ? `${result.days}天` : `${result.quota || 0}次`;
-        giftCardFocus.stop(this);
+        if (giftCardFocus.stop) giftCardFocus.stop(this);
         this.setData({ giftCode: '', giftModalVisible: false });
         wx.showModal({
           title: result.alreadyRedeemed ? '该卡已兑换' : '兑换成功',

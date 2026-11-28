@@ -3,48 +3,61 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 const path=require('node:path');
-test('fund reading guide and gold update notice are visible in their intended sections',()=>{
+test('fund reading guide and gold update notice are visible without retired controls',()=>{
   const read=name=>fs.readFileSync(path.join(__dirname,`../../miniprogram/pages/${name}/${name}.wxml`),'utf8');
   const dark=read('dark-funds'),gold=read('gold-finger');
-  assert.match(dark,/bindtap="switchTab">资金流向/);
+  assert.match(dark,/bindtap="switchTab">个股查询/);
   assert.match(dark,/怎么读这份资金流向/);
   assert.match(dark,/G \/ S 信号<text class="fund-update-tag">每日收盘后更新<\/text>/);
-  assert(gold.indexOf('history-update-note')>gold.indexOf('点金历史'));
-  assert(gold.indexOf('history-update-note')<gold.indexOf('bindtap="refreshGoldFinger"'));
-  assert(gold.indexOf('history-reading-note')>gold.indexOf('<template is="gold-finger-table"'));
+  assert(gold.indexOf('bindtap="showHistoryInfo"')>gold.indexOf('点金历史'));
+  assert(gold.indexOf('class="history-title"')<gold.indexOf('bindtap="showHistoryInfo"'));
+  assert.doesNotMatch(gold,/bindtap="refreshGoldFinger"/);
   assert.doesNotMatch(gold, /<ad\b|gold-ad-slot/);
-  assert.match(gold, /history-reading-note">Tips：/);
+  assert.doesNotMatch(gold, /history-reading-note">Tips：/);
   assert.doesNotMatch(gold, /以设定更新时间为准/);
-  assert.match(gold, /history-update-note">非实时更新，每半小时更新一次。<\/view>/);
-  assert.match(gold, /<view class="history-refresh[^>]+bindtap="refreshGoldFinger"[^>]*>\{\{refreshing \? '刷新中…' : '刷新'\}\}<\/view>/);
+  assert.match(fs.readFileSync(path.join(__dirname,'../../miniprogram/pages/gold-finger/gold-finger.js'),'utf8'), /showHistoryInfo\(\)[\s\S]*?content: '非实时更新，每半小时更新一次/);
+  assert.match(gold, /<page-refresher[^>]*bindrefresh="onUnifiedRefresh"/);
   const goldCss=fs.readFileSync(path.join(__dirname,'../../miniprogram/pages/gold-finger/gold-finger.wxss'),'utf8');
-  assert.match(goldCss, /\.history-refresh[^}]+min-width: 176rpx; height: 64rpx; padding: 0 26rpx/);
-  assert.match(goldCss, /\.history-reading-note[^}]+text-align: center/);
+  assert.doesNotMatch(goldCss, /\.history-refresh/);
+  assert.doesNotMatch(goldCss, /\.history-reading-note/);
   const table=fs.readFileSync(path.join(__dirname,'../../miniprogram/templates/gold-finger-table.wxml'),'utf8');
-  assert.match(table, /history-position-col">建议仓位/);
+  assert.match(table, /history-position-col">建议水位/);
 });
 
-test('three packages are horizontal with week in the middle and monthly best-value badge',()=>{
+test('dark-fund recharge exposes the current ten-query, week and month packs',()=>{
   const base=path.join(__dirname,'../../miniprogram/pages/dark-funds/dark-funds');
   const source=fs.readFileSync(base+'.js','utf8');
   const markup=fs.readFileSync(base+'.wxml','utf8');
-  assert(source.indexOf("sku: 'dark_fund_10'")<source.indexOf("sku: 'dark_fund_week'"));
-  assert(source.indexOf("sku: 'dark_fund_week'")<source.indexOf("sku: 'dark_fund_month'"));
-  assert.doesNotMatch(source,/sku: 'dark_fund_(100|300)'/);
-  assert.match(source,/sku: 'dark_fund_week'[^\n]+price: '14元'/);
-  assert.match(source,/sku: 'dark_fund_month'[^\n]+price: '29.9元'[^\n]+含30天金手指[^\n]+badge: '最划算'/);
-  assert.match(fs.readFileSync(base+'.wxss','utf8'),/\.topup-skus[^}]+flex-wrap: nowrap/);
-  assert.match(markup,/wx:if="\{\{item.badge\}\}" class="topup-best"/);
-  assert.doesNotMatch(markup + source, /每日(?:49|99)次|每日限(?:49|99)次/);
+  assert.match(source,/createDarkFundTopupOrder\('dark_fund_10'\)/);
+  assert.match(source,/sku: 'dark_fund_10'/);
+  assert.match(source,/sku: 'dark_fund_week'/);
+  assert.match(source,/sku: 'dark_fund_month'/);
+  assert.doesNotMatch(source,/sku: 'dark_fund_(100|300|500|1000)'/);
+  assert.match(markup,/class="recharge-button" bindtap="openTopupModal"/);
+  assert.match(markup,/10次1元 · 7天14元/);
+  assert.match(markup,/包月29\.9元 · 含30天金手指/);
+  assert.match(markup,/bindtap="purchaseTopup"/);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname,'../public/web/dark-funds.js'),'utf8'),/7天9\.9元|30天29元/);
+  assert.doesNotMatch(markup + source, /7天9\.9元|包月29元|每日限(?:49|99)次/);
 });
-test('daily free button is member-only and shares a row equally with ordinary query',()=>{
+test('query buttons are compact and stacked beside the input; member gating remains',()=>{
   const base=path.join(__dirname,'../../miniprogram/pages/dark-funds/dark-funds');
   const wxml=fs.readFileSync(base+'.wxml','utf8'),css=fs.readFileSync(base+'.wxss','utf8');
   assert.match(wxml,/<button wx:if="\{\{goldActive\}\}"[^>]+bindtap="prepareGoldQuery"[^>]+><text class="query-button-title">会员查询/);
-  assert.match(css, /gap: 20rpx; width: 100%; margin: 0 auto/);
-  assert.match(css, /flex: 1 1 0; width: 0/);
-  assert.match(css, /padding-left: 6rpx; padding-right: 6rpx/);
-  assert.match(wxml, /class="query-pair"/);
+  assert.match(wxml, /<text class="query-button-queue">\{\{goldDarkFundAvailable \? '每日1次' : '今日已用'\}\}<\/text>/);
+  assert.doesNotMatch(wxml, /code-caption|query-status|今日会员查询已使用/);
+  assert.match(css, /\.code-input \{[^}]*font-size: 30rpx/);
+  assert.match(css, /\.stock-search-placeholder \{[^}]*font-size: 28rpx/);
+  assert.match(wxml, /class="fund-reading-title">怎么读这份资金流向<\/view>/);
+  assert.match(css, /\.query-controls \{ display: flex; align-items: stretch; gap: 16rpx/);
+  assert.match(css, /\.query-actions \{[^}]*flex-direction: column/);
+  assert.match(css, /\.query-actions > button\.query-button \{[^}]*width: 100%;[^}]*height: 76rpx/);
+  assert.match(wxml, /class="query-controls">[\s\S]*class="code-box">[\s\S]*class="query-actions /);
+  assert.match(wxml, /class="quota-summary"/);
+  assert.match(wxml, /剩余查询次数/);
+  assert.doesNotMatch(wxml, /query-pair/);
+  assert.match(wxml, /class="recharge-button" bindtap="openTopupModal"/);
+  assert.match(wxml, /bindtap="prepareIntradayQuery"/);
   assert.match(wxml,/dateLoading \|\| querying \|\| !goldDarkFundAvailable/);
 });
 function page(api){
@@ -72,5 +85,6 @@ test('ranking refresh loads data without repeatedly opening interstitial',async(
   const {page:p}=page({getAppSettings:async()=>({darkFundsRankingInterstitialAdUnitId:'adunit-test'}),
     getDarkFundRanking:async()=>({empty:true}),showQueryAd:()=>{ads++;return {promise:Promise.resolve(true),cancel(){}};}});
   p.data.tab='ranking';
+  p.data.rankingEnabled=true;
   await p.loadRanking();await p.loadRanking();assert.equal(ads,1);
 });

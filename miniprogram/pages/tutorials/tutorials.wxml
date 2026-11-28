@@ -1,0 +1,8 @@
+<page-refresher id="page-refresher" bindrefresh="onUnifiedRefresh">
+<view class="tutorials"><view class="title">使用教程</view><view class="subtitle">视频讲解，轻松上手</view>
+<video wx:if="{{current}}" id="tutorial-player" src="{{current.url}}" poster="{{current.cover}}" controls autoplay binderror="onVideoError"></video>
+<view wx:if="{{error}}" class="empty" bindtap="load">{{error}}</view>
+<view wx:elif="{{loading && !videos.length}}" class="empty">正在加载教程…</view>
+<view wx:for="{{videos}}" wx:key="id" class="video-row" data-id="{{item.id}}" bindtap="play"><image wx:if="{{item.cover}}" src="{{item.cover}}" mode="aspectFill"/><view>{{item.title}}</view><text>播放</text></view>
+<view wx:if="{{!loading && !error && !videos.length}}" class="empty">教程视频准备中</view></view>
+</page-refresher>

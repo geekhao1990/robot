@@ -149,6 +149,14 @@ function getGoldFingerHistory(page = 1) {
   return request('GET', '/api/gold-finger/history', { auth: true, data: { page } });
 }
 
+function getGoldFingerShare() {
+  return request('GET', '/api/gold-finger/share', { auth: true, timeout: 40000 });
+}
+
+function getGoldMarket() {
+  return request('GET', '/api/gold-finger/market', { auth: true, timeout: 40000 });
+}
+
 function getCategories() {
   if (remote()) return request('GET', '/api/categories');
   return delay(data.categories, 0);
@@ -159,11 +167,16 @@ function getHotSearch() {
   return delay(data.hotSearch, 0);
 }
 
+function getTutorials() { return request('GET', '/api/tutorials', { auth: false }); }
+
 const APP_SETTINGS_CACHE_KEY = 'niulai_app_settings';
 function baseAppSettings() {
   return {
     rewardedAdEnabled: config.rewardedAdEnabled === true,
     goldFingerEntryEnabled: true,
+    tonghuaHotEnabled: false,
+    calendarEnabled: false,
+    darkFundRankingEnabled: false,
     reviewModeEnabled: false,
     rewardedVideoAdUnitId: String(config.rewardedVideoAdUnitId || ''),
     goldRewardedVideoAdUnitId: String(config.goldRewardedVideoAdUnitId || ''),
@@ -173,6 +186,7 @@ function baseAppSettings() {
     darkFundsQueryAdUnitId: String(config.darkFundsQueryAdUnitId || ''),
     darkFundsHistoryAdUnitId: String(config.darkFundsHistoryAdUnitId || ''),
     darkFundsCloseInterstitialAdUnitId: String(config.darkFundsCloseInterstitialAdUnitId || ''),
+    darkFundsRankingInterstitialAdUnitId: String(config.darkFundsRankingInterstitialAdUnitId || ''),
     darkFundsCloseBannerAdUnitId: String(config.darkFundsCloseBannerAdUnitId || ''),
     profileAdUnitId: String(config.profileAdUnitId || ''),
     profileBottomAdUnitId: String(config.profileBottomAdUnitId || ''),
@@ -189,6 +203,15 @@ function normalizeAppSettings(settings, fallback = baseAppSettings()) {
     goldFingerEntryEnabled: settings && typeof settings.goldFingerEntryEnabled === 'boolean'
       ? settings.goldFingerEntryEnabled
       : fallback.goldFingerEntryEnabled,
+    tonghuaHotEnabled: settings && typeof settings.tonghuaHotEnabled === 'boolean'
+      ? settings.tonghuaHotEnabled
+      : fallback.tonghuaHotEnabled,
+    calendarEnabled: settings && typeof settings.calendarEnabled === 'boolean'
+      ? settings.calendarEnabled
+      : fallback.calendarEnabled,
+    darkFundRankingEnabled: settings && typeof settings.darkFundRankingEnabled === 'boolean'
+      ? settings.darkFundRankingEnabled
+      : fallback.darkFundRankingEnabled,
     rewardedVideoAdUnitId: settings && typeof settings.rewardedVideoAdUnitId === 'string'
       ? settings.rewardedVideoAdUnitId
       : fallback.rewardedVideoAdUnitId,
@@ -205,6 +228,9 @@ function normalizeAppSettings(settings, fallback = baseAppSettings()) {
     darkFundsCloseInterstitialAdUnitId: settings && typeof settings.darkFundsCloseInterstitialAdUnitId === 'string'
       ? settings.darkFundsCloseInterstitialAdUnitId
       : fallback.darkFundsCloseInterstitialAdUnitId,
+    darkFundsRankingInterstitialAdUnitId: settings && typeof settings.darkFundsRankingInterstitialAdUnitId === 'string'
+      ? settings.darkFundsRankingInterstitialAdUnitId
+      : fallback.darkFundsRankingInterstitialAdUnitId,
     darkFundsCloseBannerAdUnitId: settings && typeof settings.darkFundsCloseBannerAdUnitId === 'string'
       ? settings.darkFundsCloseBannerAdUnitId
       : fallback.darkFundsCloseBannerAdUnitId,
@@ -523,8 +549,11 @@ module.exports = {
   getGoldFinger,
   getGoldFingerPreview,
   getGoldFingerHistory,
+  getGoldFingerShare,
+  getGoldMarket,
   getCategories,
   getHotSearch,
+      getTutorials,
   getCachedAppSettings,
   getAppSettings,
   search,

@@ -2,18 +2,21 @@ const api = require('../../utils/api');
 const store = require('../../utils/store');
 const { refreshTabBar } = require('../../utils/util');
 
+const BASE_NAV_TABS = [
+  { key: 'following', label: '关注' },
+  { key: 'discover', label: '发现' },
+  { key: 'live', label: '直播课' },
+];
+
 Page({
   data: {
     statusBarHeight: 20,
     navBarHeight: 44,
     searchBarHeight: 52,
     headerHeight: 116,
-    navTabs: [
-      { key: 'following', label: '关注' },
-      { key: 'discover', label: '发现' },
-      { key: 'live', label: '直播课' },
-    ],
+    navTabs: BASE_NAV_TABS,
     tab: 'discover',
+    reviewModeEnabled: false,
     liveFilter: 'all',
     liveFilters: [],
     liveFiltersExpanded: true,
@@ -40,11 +43,12 @@ Page({
       headerHeight: statusBarHeight + navBarHeight + this.data.searchBarHeight,
     });
 
-    this.loadFeed(true);
+    this.refreshCourseMode().finally(() => this.loadFeed(true));
   },
 
   onShow() {
     refreshTabBar(this, 0);
+    this.refreshCourseMode();
     if (this._returningFromDetail) {
       this._returningFromDetail = false;
       return;
@@ -65,6 +69,70 @@ Page({
       this.setData({ page: 1, hasMore: true });
       this.loadFeed(true);
     }
+  },
+
+  onHide() {
+    this._courseModeSequence = (this._courseModeSequence || 0) + 1;
+  },
+
+  applyModuleSettings(settings = {}) {
+    const reviewModeEnabled = settings.reviewModeEnabled === true;
+    const navTabs = reviewModeEnabled ? BASE_NAV_TABS.slice(0, 2) : BASE_NAV_TABS;
+    const leavingLive = reviewModeEnabled && this.data.tab === 'live';
+    this._liveCoursesVisible = !reviewModeEnabled;
+    this.setData({
+      reviewModeEnabled,
+      navTabs,
+      ...(leavingLive ? {
+        tab: 'discover',
+        page: 1,
+        hasMore: true,
+        left: [],
+        right: [],
+        leftH: 0,
+        rightH: 0,
+        liveFilters: [],
+      } : {}),
+    });
+    return leavingLive;
+  },
+
+  refreshCourseMode() {
+    const sequence = this._courseModeSequence = (this._courseModeSequence || 0) + 1;
+    return api.getAppSettings().then((settings) => {
+      if (sequence !== this._courseModeSequence) return;
+      this.applyModuleSettings(settings || {});
+      this.consumeFeedIntent(false);
+    }).catch(() => {});
+  },
+
+  consumeFeedIntent(load = true) {
+    const app = getApp();
+    const pendingTab = app.globalData.pendingFeedTab;
+    const pendingFilter = app.globalData.pendingLiveFilter;
+    if (pendingTab !== 'live') return false;
+    if (!this._liveCoursesVisible) {
+      if (this._liveCoursesVisible === false) {
+        delete app.globalData.pendingFeedTab;
+        delete app.globalData.pendingLiveFilter;
+      }
+      return false;
+    }
+    delete app.globalData.pendingFeedTab;
+    delete app.globalData.pendingLiveFilter;
+    this.setData({
+      tab: 'live',
+      liveFilter: pendingFilter || 'all',
+      page: 1,
+      hasMore: true,
+      left: [],
+      right: [],
+      leftH: 0,
+      rightH: 0,
+      feedScrollTop: 0,
+    });
+    if (load) this.loadFeed(true);
+    return false;
   },
 
   ensureAccess() {
@@ -142,6 +210,22 @@ Page({
   onTabChange(e) {
     const tab = e.currentTarget.dataset.tab;
     if (tab === this.data.tab) return;
+    if (tab === 'live' && this.data.reviewModeEnabled) {
+      this.setData({ tab: 'live' });
+      this.loadFeed(true);
+      this.setData({
+        tab: 'discover',
+        page: 1,
+        hasMore: true,
+        left: [],
+        right: [],
+        leftH: 0,
+        rightH: 0,
+        liveFilters: [],
+      });
+      this.loadFeed(true);
+      return;
+    }
     if (tab === 'following' && !store.isLogin()) {
       wx.navigateTo({ url: '/pages/login/login' });
       return;

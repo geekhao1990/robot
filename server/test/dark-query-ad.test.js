@@ -48,7 +48,7 @@ test('only gold uses rewarded off session; ordinary and decision use interstitia
     let page,orders=0,ads=0;let complete;
     const api={getDarkFundTradeDate:async()=>({isTradingTime:trading}),getAppSettings:async()=>({darkFundsCloseInterstitialAdUnitId:'adunit-interstitial',rewardedAdEnabled:true,rewardedVideoAdUnitId:'adunit-normal',goldRewardedVideoAdUnitId:'adunit-gold'})};
     vm.runInNewContext(fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds/dark-funds.js'),'utf8'),{Page:p=>page=p,require:id=>id.endsWith('/api')?api:id.endsWith('/dark-query-ad')?{tradingTimeForAd:require('../../miniprogram/utils/dark-query-ad').tradingTimeForAd,showQueryAd:(wx,id,type)=>{ads++;assert.equal(type,mode==='gold'&&!trading?'rewarded':'interstitial');assert.equal(id,mode==='gold'&&!trading?'adunit-gold':'adunit-interstitial');return {promise:new Promise(r=>complete=r)};}}:{},wx:{showToast:()=>{},showModal:()=>{}},console,setTimeout,clearTimeout,setInterval,clearInterval});
-    page.data={querying:false};page.query=()=>{orders++;};
+    page.data={querying:false};page.setData=patch=>Object.assign(page.data,patch);page.query=()=>{orders++;};
     const pending=page.queryWithRewardedAd('600105',mode,'web');
     await new Promise(r=>setImmediate(r));
     assert.equal(orders,0);await page.queryWithRewardedAd('600105',mode,'web');assert.equal(ads,1);complete(true);

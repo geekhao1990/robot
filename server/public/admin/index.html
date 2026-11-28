@@ -356,10 +356,13 @@ async function loadAdminView(name, load, render) {
 }
 
 function switchView(v) {
-  leaveAdminPage();
-  adminPage = { name: v, controller: new AbortController(), revision: 0 };
+  if (typeof leaveAdminPage === 'function') leaveAdminPage();
+  const controller = typeof AbortController === 'function' ? new AbortController() : { abort() {} };
+  adminPage = { name: v, controller, revision: 0 };
   const content = document.getElementById('content');
-  for (const image of content.querySelectorAll('img[src]')) image.removeAttribute('src');
+  if (content.querySelectorAll) {
+    for (const image of content.querySelectorAll('img[src]')) image.removeAttribute('src');
+  }
   content.textContent = '加载中…';
   clearTimeout(_replayPollTimer);
   const activeView = ['ladder','dragon','articleRewrite','fundArticle'].includes(v) ? 'aiMedia' : v === 'withdrawals' ? 'points' : v;
@@ -445,6 +448,8 @@ let _notes = [], _users = [], _categories = BASE_CATEGORIES.slice();
 let _dailyFreeTeacher = {selected:'',options:[],allFreeActive:false};
 let _noteKeyword = '';
 let _notePage = 1;
+let _selectedNoteIds = new Set();
+let _bulkAuthorId = '';
 
 // 分页控件（右下角）
 function pagerHtml(page, pages, total, fnName) {
@@ -462,6 +467,8 @@ async function renderNotes() {
     return Promise.all([read('/api/admin/notes'), read('/api/admin/users'), read('/api/admin/categories'), read('/api/admin/course-free-teacher')]);
   }, ([notes, users, categories, dailyFreeTeacher]) => {
     _notes = notes; _users = users; _categories = categories; _dailyFreeTeacher = dailyFreeTeacher || {selected:'',options:[],allFreeActive:false};
+    const noteIds = new Set(_notes.map(note => note.id));
+    _selectedNoteIds = new Set([..._selectedNoteIds].filter(id => noteIds.has(id)));
     _notePage = 1;
     drawNotes();
     refreshReplayStatus();
@@ -481,19 +488,39 @@ async function gotoNotePage(p) {
   drawNotes();
 }
 
-function drawNotes() {
+function filteredNotes() {
   const kw = _noteKeyword.toLowerCase();
-  const all = kw ? _notes.filter((n) =>
+  return kw ? _notes.filter((n) =>
     (n.title || '').toLowerCase().includes(kw) ||
     (n.content || '').toLowerCase().includes(kw) ||
     (n.category || '').toLowerCase().includes(kw) ||
     (n.author && (n.author.name || '').toLowerCase().includes(kw))
   ) : _notes;
+}
+
+function drawNotes() {
+  const all = filteredNotes();
   const total = all.length;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   if (_notePage > pages) _notePage = pages;
   const start = (_notePage - 1) * PAGE_SIZE;
   const pageItems = all.slice(start, start + PAGE_SIZE);
+  const officialAuthors = _users.filter((u) => u.official === true);
+  if (!officialAuthors.some((user) => user.id === _bulkAuthorId)) _bulkAuthorId = officialAuthors[0]?.id || '';
+  const authorOptions = officialAuthors.length
+    ? officialAuthors.map((u) => `<option value="${esc(u.id)}" ${u.id === _bulkAuthorId ? 'selected' : ''}>${esc(u.name)}</option>`).join('')
+    : '<option value="">请先在用户管理中创建官方账号</option>';
+  const selectedCount = _selectedNoteIds.size;
+  const bulkControl = `<div class="card" style="margin-bottom:16px;padding:14px 16px">
+        <div class="toolbar" style="align-items:center;margin:0">
+          <strong>批量换作者</strong>
+          <span id="bulkSelectedCount" style="color:#64748b">已选 ${selectedCount} 篇</span>
+          <button class="btn-sm" onclick="selectAllFilteredNotes()" ${all.length ? '' : 'disabled'}>全选当前筛选（${all.length}）</button>
+          <button class="btn-sm" onclick="clearSelectedNotes()" ${selectedCount ? '' : 'disabled'}>清空选择</button>
+          <select id="bulkAuthorSelect" onchange="_bulkAuthorId=this.value;syncNoteSelectionUi()" ${officialAuthors.length ? '' : 'disabled'}>${authorOptions}</select>
+          <button id="bulkAuthorButton" class="btn-primary" onclick="changeSelectedNoteAuthors(this)" ${selectedCount && officialAuthors.length ? '' : 'disabled'}>更换所选笔记作者</button>
+        </div>
+      </div>`;
   const teacherOptions = Array.isArray(_dailyFreeTeacher.options) ? _dailyFreeTeacher.options : [];
   const teacherControl = `<div class="card" style="margin-bottom:16px;padding:16px;border-left:4px solid #ff2442">
         <strong>今日免费老师：${esc(_dailyFreeTeacher.selected || '未设置')}</strong>
@@ -507,6 +534,7 @@ function drawNotes() {
       </div>`;
   const rows = pageItems.map((n, i) => `
     <tr>
+      <td><input type="checkbox" data-bulk-note-id="${esc(n.id)}" ${_selectedNoteIds.has(n.id) ? 'checked' : ''} onchange="toggleBulkNote(this)" aria-label="选择${esc(n.title)}" /></td>
       <td>${start + i + 1}</td>
       <td>${n.cover ? `<img src="${esc(n.cover)}" loading="lazy" decoding="async" fetchpriority="low" />` : ''}</td>
       <td>${esc(n.title)}</td>
@@ -533,12 +561,93 @@ function drawNotes() {
       <button class="btn-sm" onclick="checkReplayEnvironment(this)">检查回放接入</button>
       <button class="btn-sm" id="replayAutoButton" onclick="toggleReplayAuto(this)">${_replayStatus.enabled ? '暂停自动入队' : '开启自动入队'}</button>
     </div>
+    ${bulkControl}
     ${teacherControl}
     <div style="color:#64748b;margin:10px 0">用户端“录制中”不代表正在上传。下方“回放处理”显示服务器实际阶段。每节课程可单独停止或恢复。</div>
     <div id="replaySyncInfo" style="color:#64748b;margin:10px 0"></div>
-    <table><thead><tr><th>序号</th><th>封面</th><th>标题</th><th>作者</th><th>分类</th><th>回放处理</th><th>是否显示</th><th>是否免费</th><th>互动数据</th><th>操作</th></tr></thead>
+    <table><thead><tr><th><input id="notePageSelectAll" type="checkbox" onchange="toggleCurrentNotePage(this)" aria-label="选择本页全部笔记" /></th><th>序号</th><th>封面</th><th>标题</th><th>作者</th><th>分类</th><th>回放处理</th><th>是否显示</th><th>是否免费</th><th>互动数据</th><th>操作</th></tr></thead>
     <tbody>${rows}</tbody></table>
     ${pagerHtml(_notePage, pages, total, 'gotoNotePage')}`;
+  syncNoteSelectionUi();
+}
+
+function syncNoteSelectionUi() {
+  const boxes = [...document.querySelectorAll('[data-bulk-note-id]')];
+  const pageIds = boxes.map(box => box.dataset.bulkNoteId);
+  const selectedOnPage = pageIds.filter(id => _selectedNoteIds.has(id)).length;
+  const header = document.getElementById('notePageSelectAll');
+  if (header) {
+    header.checked = pageIds.length > 0 && selectedOnPage === pageIds.length;
+    header.indeterminate = selectedOnPage > 0 && selectedOnPage < pageIds.length;
+  }
+  const count = _selectedNoteIds.size;
+  const countLabel = document.getElementById('bulkSelectedCount');
+  if (countLabel) countLabel.textContent = `已选 ${count} 篇`;
+  const selectAll = [...document.querySelectorAll('#content button')].find(button => /^全选当前筛选/.test(button.textContent || ''));
+  if (selectAll) {
+    selectAll.disabled = filteredNotes().length === 0;
+    selectAll.textContent = `全选当前筛选（${filteredNotes().length}）`;
+  }
+  const clear = [...document.querySelectorAll('#content button')].find(button => button.textContent === '清空选择');
+  if (clear) clear.disabled = count === 0;
+  const author = document.getElementById('bulkAuthorSelect');
+  const apply = document.getElementById('bulkAuthorButton');
+  if (apply) apply.disabled = count === 0 || !author?.value;
+}
+
+function toggleBulkNote(input) {
+  const id = input.dataset.bulkNoteId;
+  if (input.checked) _selectedNoteIds.add(id);
+  else _selectedNoteIds.delete(id);
+  syncNoteSelectionUi();
+}
+
+function toggleCurrentNotePage(input) {
+  document.querySelectorAll('[data-bulk-note-id]').forEach(box => {
+    if (input.checked) _selectedNoteIds.add(box.dataset.bulkNoteId);
+    else _selectedNoteIds.delete(box.dataset.bulkNoteId);
+    box.checked = input.checked;
+  });
+  syncNoteSelectionUi();
+}
+
+function selectAllFilteredNotes() {
+  _selectedNoteIds = new Set(filteredNotes().map(note => note.id));
+  document.querySelectorAll('[data-bulk-note-id]').forEach(box => {
+    box.checked = _selectedNoteIds.has(box.dataset.bulkNoteId);
+  });
+  syncNoteSelectionUi();
+}
+
+function clearSelectedNotes() {
+  _selectedNoteIds.clear();
+  document.querySelectorAll('[data-bulk-note-id]').forEach(box => { box.checked = false; });
+  syncNoteSelectionUi();
+}
+
+async function changeSelectedNoteAuthors(button) {
+  const authorId = document.getElementById('bulkAuthorSelect')?.value || '';
+  const author = _users.find(user => user.id === authorId && user.official === true);
+  const noteIds = [..._selectedNoteIds];
+  if (!author || !noteIds.length) return showAdminToast('请选择官方作者和要修改的笔记', 'error');
+  if (!confirm(`确认将已选的 ${noteIds.length} 篇笔记作者统一改为「${author.name}」吗？`)) return;
+  button.disabled = true;
+  try {
+    const result = await api('/api/admin/notes/bulk-author', {
+      method: 'PUT',
+      body: JSON.stringify({ noteIds, authorId }),
+    });
+    const updatedIds = new Set(noteIds.filter(id => !(result.missingIds || []).includes(id)));
+    _notes = _notes.map(note => updatedIds.has(note.id)
+      ? { ...note, authorId: result.author.id, author: result.author }
+      : note);
+    _selectedNoteIds.clear();
+    showAdminToast(`已将 ${result.updated} 篇笔记作者改为「${result.author.name}」`);
+    drawNotes();
+  } catch (error) {
+    showAdminToast(error.message || '批量更换作者失败', 'error');
+    button.disabled = false;
+  }
 }
 
 async function changeDailyFreeTeacher(button) {

@@ -1,0 +1,43 @@
+page{background:#f7f8fa;color:#222}.page{padding:24rpx 28rpx 50rpx}.meta,.muted{font-size:23rpx;color:#90949c;line-height:1.7}.tabs{display:flex;flex-wrap:wrap;gap:14rpx;margin:26rpx 0}.tab{padding:12rpx 22rpx;border-radius:30rpx;font-size:25rpx;background:#fff;color:#626671}.tab.active{background:#ff2058;color:white}.card{background:#fff;border-radius:18rpx;padding:26rpx;margin-bottom:18rpx}.heading{display:flex;justify-content:space-between;gap:20rpx;align-items:baseline}.name{font-size:30rpx;font-weight:500;flex:1}.code{font-size:23rpx;color:#999;font-weight:400}.change{font-size:28rpx;flex-shrink:0}.up{color:#df4056}.down{color:#209577}.badge{display:inline-block;background:#f2f4f7;font-size:22rpx;padding:5rpx 12rpx;border-radius:7rpx;margin:14rpx 0}.line{font-size:25rpx;color:#747983;line-height:1.65;white-space:pre-wrap;word-break:break-all}.link{font-size:25rpx;color:#4b78b9;margin-top:18rpx}.stock{padding:22rpx 0;border-top:1rpx solid #eee;margin-top:20rpx}.empty{padding:80rpx 0;text-align:center;color:#999;font-size:27rpx}.warning{color:#a77736;font-size:23rpx;margin-top:12rpx}.bottom{text-align:center;margin-top:24rpx}.rank{display:flex;justify-content:space-between;font-size:30rpx}.rank text:last-child{color:#ff2058;font-size:26rpx}.intro{font-size:32rpx;margin:20rpx 0 30rpx}
+.calendar-date{padding:28rpx 4rpx 18rpx;font-size:30rpx;font-weight:600;color:#333840;line-height:1.5}
+.calendar-meta{display:flex;align-items:center;gap:16rpx;margin-top:14rpx}
+.calendar-meta .badge{margin:0;min-width:0;word-break:break-all}
+.calendar-expand{margin-left:auto;flex-shrink:0;white-space:nowrap;font-size:24rpx;color:#4b78b9}
+.calendar-page{box-sizing:border-box;min-height:100vh;background:#1e1f2c;color:#e5e7f0;padding:24rpx 24rpx calc(40rpx + env(safe-area-inset-bottom));font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+.cross-panel{background:#202233;border:1rpx solid #363950;border-radius:14rpx;padding:24rpx;margin-bottom:24rpx}
+.cross-title{border-left:6rpx solid #ffb347;padding-left:14rpx;font-size:30rpx;font-weight:600;display:flex;align-items:center;flex-wrap:wrap;gap:16rpx;margin-bottom:20rpx}
+.cross-tag{background:#7859df;font-size:22rpx;font-weight:400;border-radius:6rpx;padding:3rpx 12rpx}
+.cross-row{padding:16rpx 0;border-top:1rpx solid #34374a}
+.cross-concepts{display:flex;gap:12rpx;flex-wrap:wrap;margin-top:12rpx}
+.cross-concept{border:1rpx solid #ba4c53;border-radius:6rpx;padding:4rpx 12rpx;color:#ffc107;font-size:23rpx}
+.calendar-event{border:1rpx solid #363950;border-radius:14rpx;overflow:hidden;margin-bottom:22rpx;background:#1e1f2c}
+.calendar-event-head{background:#27293b;padding:22rpx 24rpx;line-height:1.65;border-bottom:1rpx solid #363950}
+.event-date{color:#6ec8ff;font-size:27rpx;font-weight:600;margin-right:16rpx;white-space:nowrap}
+.event-title{font-size:30rpx;font-weight:600;word-break:break-word}
+.calendar-event-body{padding:22rpx 24rpx 24rpx}
+.calendar-concept-line{display:flex;align-items:baseline;gap:16rpx}
+.calendar-concept{flex:1;min-width:0;font-size:26rpx;line-height:1.6}
+.concept-name{color:#ffc107;font-weight:600}
+.calendar-toggle{flex-shrink:0;color:#9ca5c3;font-size:23rpx;padding:4rpx 0 4rpx 10rpx}
+.calendar-section-label{font-size:25rpx;font-weight:500;color:#cbd0e1;margin:22rpx 0 12rpx}
+.calendar-stock{background:#27293d;border:1rpx solid #3a3d5a;border-radius:10rpx;padding:16rpx 18rpx;margin-top:12rpx}
+.calendar-stock-top{display:flex;align-items:baseline;flex-wrap:wrap;gap:8rpx 16rpx;line-height:1.5}
+.calendar-code{color:#929ab0;font-size:24rpx;font-variant-numeric:tabular-nums}
+.calendar-stock-name{font-size:28rpx;font-weight:500}
+.calendar-change{font-size:27rpx;font-variant-numeric:tabular-nums;margin-left:auto;color:#a5adbf}
+.calendar-page .up{color:#ff625e}.calendar-page .down{color:#56c491}
+.calendar-score{color:#ffcc66;font-size:24rpx;white-space:nowrap}
+.calendar-stock-bottom{display:flex;align-items:center;justify-content:space-between;margin-top:10rpx;min-height:40rpx}
+.analysis-button{margin-left:auto;background:#363957;color:#edf0ff;border-radius:7rpx;padding:8rpx 20rpx;font-size:23rpx}
+.calendar-industry{margin-top:16rpx}.industry-name{color:#b6bed5;font-size:24rpx;margin-bottom:10rpx}
+.industry-stocks{display:flex;gap:10rpx;flex-wrap:wrap}.industry-stock{background:#27293d;border-radius:6rpx;padding:9rpx 12rpx;font-size:25rpx;line-height:1.5}
+.calendar-muted{font-size:25rpx;color:#929ab0;line-height:1.7;padding:12rpx 0}
+.calendar-empty{padding:80rpx 20rpx;text-align:center;color:#a5adbf;font-size:27rpx;line-height:1.7}
+.calendar-footer{font-size:22rpx;color:#9199b0;line-height:1.7;text-align:center;margin:24rpx 0}
+.analysis-mask{position:fixed;inset:0;z-index:1200;background:rgba(0,0,0,.68);display:flex;align-items:center;justify-content:center;padding:32rpx;box-sizing:border-box}
+.analysis-panel{width:100%;max-width:720rpx;box-sizing:border-box;padding:26rpx;background:#232638;border:1rpx solid #484e71;border-radius:20rpx;color:#e5e7f0}
+.analysis-header{display:flex;align-items:center;justify-content:space-between;font-size:30rpx;font-weight:600;gap:16rpx}
+.analysis-close{font-size:44rpx;font-weight:400;color:#a8b0c8;padding:0 10rpx}.analysis-subtitle{font-size:23rpx;color:#ffcc66;margin:8rpx 0 22rpx}
+.analysis-content{max-height:55vh;white-space:pre-wrap;word-break:break-word;font-size:28rpx;line-height:1.85}
+.analysis-done{text-align:center;background:#363957;color:#edf0ff;border-radius:10rpx;padding:20rpx;margin-top:24rpx;font-size:27rpx}
+.page, .calendar-page { padding-bottom: calc(144rpx + env(safe-area-inset-bottom)); }

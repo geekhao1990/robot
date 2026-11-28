@@ -13,8 +13,9 @@ test('AI media owns the three content actions, while settings retains only ranki
   assert.match(content.innerHTML,/switchView\('ladder'\)/);
   assert.match(content.innerHTML,/switchView\('dragon'\)/);
   assert.match(content.innerHTML,/generateRankingCopy\(this\)/);
-  assert.match(content.innerHTML,/generateRankingPoster\('inflow',this\)/);
-  assert.match(content.innerHTML,/generateRankingPoster\('outflow',this\)/);
+  assert.match(content.innerHTML,/generateRankingPosters\(this,'midday'\)/);
+  assert.match(content.innerHTML,/generateRankingPosters\(this\)/);
+  assert.match(content.innerHTML,/一键生成4张分享图/);
   assert.match(status.textContent,/2026-10-09/);
   assert.doesNotMatch(admin,/onclick="generateRanking(Copy|Poster)/);
   assert.match(admin,/onclick="generateDarkFundRanking\(\)"/);

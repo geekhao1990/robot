@@ -19,7 +19,6 @@
       <swiper class="swiper" style="height: {{swiperHeight}}rpx;" bindchange="onSwiperChange" circular="{{false}}">
         <swiper-item wx:for="{{note.images}}" wx:key="*this">
           <view class="swiper-stage">
-            <image wx:if="{{!fastNoteImages}}" class="swiper-bg" src="{{item}}" mode="aspectFill" />
             <image class="swiper-img" src="{{imageSources[index]}}" data-src="{{imageSources[index]}}" mode="aspectFit" bindload="onDetailImageLoad" binderror="onPageImageError" bindtap="onNoteImageTap" data-index="{{index}}" data-url="{{item}}" />
           </view>
         </swiper-item>

@@ -24,13 +24,19 @@ function pushNotification(data, userId, payload) {
     createdAt: Number(payload.createdAt) || Date.now(),
     readAt: 0,
   };
+  if (item.type === 'gold_changed') {
+    item.title = '金手指阴阳谱';
+    item.content = '金手指数据已发生变化，请及时查看';
+  }
   list.unshift(item);
   if (list.length > 500) list.length = 500;
   return item;
 }
 
 function notificationsFor(data, userId) {
-  return storeFor(data, userId).slice().sort((a, b) => Number(b.createdAt) - Number(a.createdAt));
+  return storeFor(data, userId).map(item => item.type === 'gold_changed'
+    ? { ...item, title: '金手指阴阳谱', content: '金手指数据已发生变化，请及时查看' }
+    : item).sort((a, b) => Number(b.createdAt) - Number(a.createdAt));
 }
 
 function paginatedNotificationsFor(data, userId, requestedPage = 1, pageSize = 10) {

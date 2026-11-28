@@ -35,7 +35,7 @@ test('fund flow snapshot removes native ad and retains interstitial deduplicatio
   assert.doesNotMatch(view, /<ad\b|close-banner-ad|版本：/);
   assert.doesNotMatch(read('dark-funds-result','js'), /closeBannerAd|盘后数据不存在|headerVersion/);
   assert.equal(JSON.parse(read('dark-funds-result','json')).navigationBarTitleText, '资金流向');
-  assert.match(view, /数据时间 \{\{result.tradeDate\}\} · \{\{result.dataTimeLabel\}\}/);
+  assert.match(view, /数据时间 \{\{result.displayDataTime\}\}/);
   assert.doesNotMatch(view, /query-version|查询快照|快照时间/);
   assert.match(read('dark-funds-result','js'), /result.dataTimeLabel = snapshotLabel\(result\)/);
   assert.match(read('dark-funds-result','js'),/if \(!this.skipResultAd\) this.showCloseInterstitial/);

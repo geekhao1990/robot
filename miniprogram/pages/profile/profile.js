@@ -42,9 +42,8 @@ Page({
     api.getAppSettings().then((settings) => {
       const id = String((settings && settings.profileAdUnitId) || config.profileAdUnitId || '');
       const bottomId = String((settings && settings.profileBottomAdUnitId) || config.profileBottomAdUnitId || '');
+      this.applyModuleSettings(settings);
       this.setData({
-        reviewModeEnabled: settings && settings.reviewModeEnabled === true,
-        functionEntries: profileEntries(settings),
         goldEntryNoteId: String((settings && settings.featuredNoteId) || '').trim(),
         profileBottomAdUnitId: /^adunit-/i.test(bottomId) ? bottomId : '',
         profileBottomAdLoadFailed: false,
@@ -71,11 +70,16 @@ Page({
     if (action === 'gift') this.openGiftModal();
     if (action === 'service') this.openCustomerService();
   },
+  applyModuleSettings(settings) {
+    this.setData({
+      reviewModeEnabled: settings && settings.reviewModeEnabled === true,
+      functionEntries: profileEntries(settings || {}),
+    });
+  },
   loadGoldEntrySettings() {
     return api.getAppSettings().then((settings) => {
+      this.applyModuleSettings(settings);
       this.setData({
-        reviewModeEnabled: settings && settings.reviewModeEnabled === true,
-        functionEntries: profileEntries(settings),
         goldEntryNoteId: String((settings && settings.featuredNoteId) || '').trim(),
       });
     }).catch(() => {});
@@ -153,12 +157,12 @@ Page({
   },
   openGiftModal() {
     this.setData({ giftModalVisible: true, customerServiceVisible: false, giftInputFocused: false }, () => {
-      giftCardFocus.schedule(this);
+      if (giftCardFocus.schedule) giftCardFocus.schedule(this);
     });
   },
   closeGiftModal() {
     if (this.data.redeemingGift) return;
-    giftCardFocus.stop(this);
+    if (giftCardFocus.stop) giftCardFocus.stop(this);
     this.setData({ giftModalVisible: false });
   },
   noop() {},
@@ -193,10 +197,13 @@ Page({
       },
     });
   },
-  openCustomerService() { this.setData({ customerServiceVisible: true }); },
+  openCustomerService() {
+    if (giftCardFocus.stop) giftCardFocus.stop(this);
+    this.setData({ customerServiceVisible: true, giftModalVisible: false });
+  },
   closeCustomerService() { this.setData({ customerServiceVisible: false }); },
   onGiftCodeInput(e) { this.setData({ giftCode: e.detail.value }); },
-  onGiftInputFocus() { giftCardFocus.confirm(this); },
+  onGiftInputFocus() { if (giftCardFocus.confirm) giftCardFocus.confirm(this); },
   onGiftInputBlur() { this._giftInputFocusConfirmed = false; },
   redeemGift() {
     if (this.data.redeemingGift) return;
@@ -207,7 +214,7 @@ Page({
     api.redeemGiftCard(code).then((result) => {
       store.setUser(result.user);
       const entitlements = this.entitlementRows(result.user);
-      giftCardFocus.stop(this);
+      if (giftCardFocus.stop) giftCardFocus.stop(this);
       this.setData({ user: result.user, giftCode: '', giftModalVisible: false, entitlements });
       const detail = result.days ? `${result.days}天` : `${result.quota || 0}次`;
       wx.showModal({ title: result.alreadyRedeemed ? '该卡已兑换' : '兑换成功', content: result.alreadyRedeemed ? '权益已在当前账号生效。' : `${result.label || '礼品卡'}已生效（${detail}）。`, showCancel: false });

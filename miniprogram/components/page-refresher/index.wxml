@@ -1,0 +1,8 @@
+<scroll-view class="page-scroll {{tabbar ? 'with-tabbar' : ''}}" style="top: {{top}}px; background: {{background}};" scroll-y lower-threshold="120" bindscrolltolower="bottom" refresher-enabled refresher-threshold="64" refresher-default-style="none" refresher-background="{{background}}" refresher-triggered="{{refreshing}}" bindrefresherpulling="pulling" bindrefresherrefresh="refresh" bindrefresherrestore="restore" bindrefresherabort="restore">
+  <view slot="refresher" class="refresh-indicator">
+    <view wx:if="{{refreshing}}" class="refresh-loading"></view>
+    <view wx:else class="refresh-arrow {{refreshReady ? 'is-ready' : ''}}">↓</view>
+    <text>{{refreshing ? '刷新中' : (refreshReady ? '松开刷新' : '下拉刷新')}}</text>
+  </view>
+  <slot />
+</scroll-view>

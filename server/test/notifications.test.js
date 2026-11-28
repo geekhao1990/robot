@@ -59,3 +59,15 @@ test('new visible notes notify followers with a note target only once', () => {
   assert.equal(data.systemNotifications.fan[0].targetId, 'n1');
   assert.equal(data.systemNotifications.stranger, undefined);
 });
+
+test('金手指新旧通知统一文案，不改历史未读状态和跳转目标', () => {
+  const legacy = { id: 'old', type: 'gold_changed', title: '旧标题', content: '旧正文', readAt: 123, targetType: 'gold', targetId: 'n1', createdAt: 1 };
+  const data = { systemNotifications: { u: [legacy] } };
+  const item = notificationsFor(data, 'u')[0];
+  assert.equal(item.content, '金手指数据已发生变化，请及时查看');
+  assert.equal(item.readAt, 123); assert.equal(item.targetId, 'n1');
+  assert.equal(legacy.content, '旧正文');
+  const added = pushNotification(data, 'u', { type: 'gold_changed', content: '旧发送逻辑', targetType: 'gold' });
+  assert.equal(added.title, '金手指阴阳谱');
+  assert.equal(added.content, item.content);
+});

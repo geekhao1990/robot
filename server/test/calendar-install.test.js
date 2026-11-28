@@ -1,0 +1,22 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { install } = require('../scripts/install-calendar-focus.cjs');
+test('日历定向安装只更新两个模块，备份且重复执行不再改动', () => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'calendar-install-test-'));
+  fs.mkdirSync(path.join(app, 'src/routes'), { recursive: true });
+  for (const file of ['src/market-sync.js', 'src/routes/market.js', 'src/tonghua-hot.js', 'src/gold-finger-sync.js']) fs.writeFileSync(path.join(app, file), '// preserve ' + file);
+  fs.writeFileSync(path.join(app, '.env'), 'PRESERVE=1');
+  fs.writeFileSync(path.join(app, 'data.json'), '{"cache":"keep"}');
+  install(app);
+  const backup = fs.readdirSync(app).find(v => v.startsWith('backup-calendar-focus.'));
+  assert.equal(fs.readFileSync(path.join(app, backup, 'src/market-sync.js'), 'utf8'), '// preserve src/market-sync.js');
+  assert.match(fs.readFileSync(path.join(app, 'src/routes/market.js'), 'utf8'), /410/);
+  assert.equal(fs.readFileSync(path.join(app, '.env'), 'utf8'), 'PRESERVE=1');
+  assert.equal(fs.readFileSync(path.join(app, 'data.json'), 'utf8'), '{"cache":"keep"}');
+  assert.equal(fs.readFileSync(path.join(app, 'src/tonghua-hot.js'), 'utf8'), '// preserve src/tonghua-hot.js');
+  install(app);
+  assert.equal(fs.readdirSync(app).filter(v => v.startsWith('backup-')).length, 1);
+});

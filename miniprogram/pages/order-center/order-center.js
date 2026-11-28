@@ -18,6 +18,7 @@ function statusClass(status) {
 }
 
 Page({
+  onUnifiedRefresh() { return require('../../utils/page-refresh').refreshPage(this); },
   data: {
     loading: true,
     orders: [],

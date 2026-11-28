@@ -28,16 +28,16 @@ App({
     store.startReactionSync();
     store.captureInvite(options);
     this.globalData.userInfo = store.getUser();
-    if (store.isLogin()) {
-      store.syncMe().then((user) => {
-        this.globalData.userInfo = user;
-      });
-    }
   },
 
   onShow(options) {
     store.captureInvite(options);
     store.flushReactions(false);
+    if (store.isLogin()) {
+      store.syncMe().then((user) => {
+        this.globalData.userInfo = user;
+      });
+    }
   },
 
   onHide() {

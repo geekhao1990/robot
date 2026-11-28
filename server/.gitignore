@@ -1,6 +1,12 @@
 node_modules/
 .env
 data/db.json
+data/gold-finger-sessions.json
+data/app-secrets.key
 public/uploads/
 certs/
 *.pem
+__pycache__/
+*.pyc
+*.log
+{console.error(e)

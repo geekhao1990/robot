@@ -6,7 +6,7 @@
 - 后台笔记管理新增“回放处理”列、接入检查、单课处理/重试、自动处理开关。
 - 课表仍按北京时间 08:30–21:00 每半小时同步；处理器每 30 秒检查已有课表，一次处理一节。
 - 只有源站 status=3、has_replay=true、is_future=false，才请求登录后的回放页。不能只用时间或 5000 端口可访问判断回放就绪。
-- 支持回放页明确提供一个 M3U8 地址、完整未加密 TS 点播列表、常规主列表。加密、分离音轨、分段 MP4、字节范围播放列表不会绕过限制，会明确阻塞。此版本不执行源站 JavaScript。
+- 支持回放页包含多个 M3U8、多个清晰度或动态播放器接口。程序先解析页面及同源播放器脚本。页面只在 JavaScript 执行后才请求播放地址时，自动启动无头 Chromium 打开回放页并捕获实际网络请求。程序会排除预览片，探测各播放列表并选择时长完整且可下载的正式回放。加密、分离音轨、分段 MP4、字节范围播放列表不会绕过限制，会明确阻塞。
 - 已核验示例回放页及播放列表，但未实际上传用户网盘。真实合并、夸克上传及分享需要服务器授权后联调。
 - 非暂态错误显示“需要处理”；网络/工具暂态错误最多尝试三次。上传结果不确定时核对工具持久化记录，不能确定则停下，避免重复上传。
 - 任务保存工作文件和断点，成功回填后仅删除该任务的 TS、MP4 和合并清单；失败任务保留用于排查，需关注磁盘占用。
@@ -15,7 +15,7 @@
 
 ## 服务器准备
 
-1. Node.js 20+；安装系统提供的 FFmpeg / FFprobe，并确认 `ffmpeg -version`、`ffprobe -version` 可运行。
+1. Node.js 20+；安装系统提供的 FFmpeg / FFprobe / Chromium，并确认 `ffmpeg -version`、`ffprobe -version`、`chromium --version` 可运行。Ubuntu 安装命令为 `apt-get update && apt-get install -y chromium`。
 2. 通过夸克官方工具完成独立账号授权。必须使用运行 Node 服务的同一系统用户；不要把授权码、Cookie、令牌放进后台、聊天或代码库。
 3. 如果之前克隆到了 `/root/quark-drive-tools`，安装入口是：
 
@@ -32,10 +32,12 @@ test -f ./scripts/quark-drive.cjs && node ./scripts/quark-drive.cjs login
 ```dotenv
 QUARK_CLI_PATH=/root/quark-drive-tools/skills/quarkclouddrive/scripts/quark-drive.cjs
 LIVE_REPLAY_MEDIA_ORIGINS=https://playback-hw.myhithink.com
+LIVE_REPLAY_PLAYER_ENDPOINTS=
+LIVE_REPLAY_BROWSER_PATH=/usr/bin/chromium
 LIVE_REPLAY_MAX_BYTES=8589934592
 ```
 
-上述媒体 origin 已于 2026-11-05 通过示例回放页只读核验。源站若改 CDN，先核实再追加精确 origin，不能放开任意地址或通配符。源站用户名密码复用现有 `LIVETABLE_SOURCE_*`，没有时使用 `GOLD_FINGER_SOURCE_*`；此处不重复记录密码。
+上述媒体 origin 已于 2026-11-05 通过示例回放页只读核验。源站若改 CDN，先核实再追加精确 origin，不能放开任意地址或通配符。`LIVE_REPLAY_PLAYER_ENDPOINTS` 通常留空，程序会从回放页自动发现接口。源站再次改路由时，可填写精确的同源接口，例如 `/livetable/player?room={room}`，多个用英文逗号分隔。`LIVE_REPLAY_BROWSER_PATH` 通常留空并使用自动检测，也可配置为 `/usr/bin/chromium`。源站用户名密码复用现有 `LIVETABLE_SOURCE_*`，没有时使用 `GOLD_FINGER_SOURCE_*`；此处不重复记录密码。
 
 可选 `QUARK_PARENT_FID` 为你选定的夸克目标目录 ID，不填由官方工具决定默认目录。`LIVE_REPLAY_WORK_DIR` 默认为服务端 `data/live-replay`（非公开目录）。默认单视频最大 8GB，磁盘需要容纳下载分片和合并结果；失败文件不会自动清理。
 

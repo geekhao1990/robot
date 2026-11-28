@@ -1,0 +1,10 @@
+@import "../../styles/dark-flow-fonts.wxss";
+@import "../dark-funds-result/period-flow.wxss";
+page { background: #000; }
+.viewer { position: fixed; top: 0; bottom: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: center; background: #000; }
+.frame, .chart-snapshot, .one-day-flow { background: #fff; }
+.chart-snapshot, .one-day-flow { display: block; width: 100%; height: 100%; }
+.one-day-menu, .one-day-title, .one-day-hk-link, .one-day-summary { flex-direction: row; }
+.export-snapshot { position: absolute; right: 100%; top: 0; display: block; background: #fff; }
+.export-chart { transform-origin: 0 0; }
+.save-canvas { position: fixed; left: -2400px; top: 0; width: 480px; height: 450px; }

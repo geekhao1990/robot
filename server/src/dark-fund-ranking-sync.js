@@ -9,18 +9,26 @@ const RETRY_INTERVAL_MS = 5 * 60 * 1000;
 let timer = null;
 let running = false;
 let lastBatchFinishedAt = 0;
+let batchRateLimitedUntil = 0;
 
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function batchRequestGapMs() {
-  return Math.max(1000, Number(process.env.DARK_FUND_RANKING_REQUEST_GAP_MS) || 3000);
+  return Math.max(5000, Number(process.env.DARK_FUND_RANKING_REQUEST_GAP_MS) || 6000);
 }
 
 async function waitForBatchWindow() {
-  const remaining = lastBatchFinishedAt + batchRequestGapMs() - Date.now();
+  const remaining = Math.max(lastBatchFinishedAt + batchRequestGapMs(), batchRateLimitedUntil) - Date.now();
   if (remaining > 0) await wait(remaining);
+}
+
+function noteBatchFailure(error, now = Date.now()) {
+  if (Number(error && error.status) !== 429 && !/429|繁忙|频繁/.test(String(error && error.message || ''))) return 0;
+  const retryAfterMs = Math.max(60000, Number(error && error.retryAfterMs) || 0);
+  batchRateLimitedUntil = Math.max(batchRateLimitedUntil, now + retryAfterMs);
+  return batchRateLimitedUntil;
 }
 
 async function fetchBatchClose(stockCode) {
@@ -28,6 +36,9 @@ async function fetchBatchClose(stockCode) {
     // 每只股票只提交一次。失败立即交还队列，由共享队列继续处理下一单。
     await waitForBatchWindow();
     return await requestCloseDarkFund(stockCode, { priority: 'batch' });
+  } catch (error) {
+    noteBatchFailure(error);
+    throw error;
   } finally {
     lastBatchFinishedAt = Date.now();
   }
@@ -61,9 +72,13 @@ function state(data) {
     ? data.darkFundRankingSyncState : {};
   return data.darkFundRankingSyncState;
 }
+function enabled(data = db.get()) {
+  return data.settings?.darkFundRankingEnabled !== false;
+}
 
 async function executeSync({ source = '自动更新', now = Date.now() } = {}) {
   const data = db.get();
+  if (!enabled(data)) return { stopped: true, reason: '暗盘榜已手动关闭' };
   const syncState = state(data);
   syncState.status = 'running';
   syncState.lastAttemptAt = now;
@@ -82,6 +97,7 @@ async function executeSync({ source = '自动更新', now = Date.now() } = {}) {
       // cause one long-running task to succeed while the remaining stocks fail fast.
       fetchClose: fetchBatchClose,
       concurrency: 1,
+      shouldStop: () => !enabled(db.get()),
       onProgress: async (progress) => {
         syncState.progress = progress;
         await db.save();
@@ -108,6 +124,14 @@ async function executeSync({ source = '自动更新', now = Date.now() } = {}) {
     console.log(`[今日暗盘榜] ${source}成功：${tradeDate}，成功${ranking.successCount}/${ranking.candidateCount}，缓存${ranking.cacheHitCount}`);
     return publicRanking(ranking);
   } catch (error) {
+    if (error && error.code === 'RANKING_STOPPED') {
+      syncState.status = 'disabled';
+      syncState.error = '';
+      syncState.lastStoppedAt = Date.now();
+      await db.save();
+      console.log(`[今日暗盘榜] ${source}已手动关闭，停止后续请求`);
+      return { stopped: true };
+    }
     syncState.status = 'failed';
     syncState.lastFailureAt = Date.now();
     syncState.error = String(error && error.message || '更新失败').slice(0, 300);
@@ -119,6 +143,7 @@ async function executeSync({ source = '自动更新', now = Date.now() } = {}) {
 
 async function tick(now = Date.now()) {
   if (running) return;
+  if (!enabled()) return;
   const today = chinaToday(now);
   if (!isTradingDay(today) || chinaMinutes(now) < scheduleMinutes()) return;
   const syncState = state(db.get());
@@ -135,6 +160,7 @@ async function tick(now = Date.now()) {
 }
 
 async function manualSync() {
+  if (!enabled()) throw Object.assign(new Error('暗盘榜已手动关闭，请先在功能设置中开启'), { status: 409 });
   if (running) throw Object.assign(new Error('今日暗盘榜正在更新，请稍后再试'), { status: 409 });
   running = true;
   executeSync({ source: '后台人工更新' })
@@ -145,7 +171,7 @@ async function manualSync() {
 
 function getStatus() {
   return {
-    enabled: true,
+    enabled: enabled(),
     running,
     schedule: scheduleLabel(),
     timezone: 'Asia/Shanghai',
@@ -154,7 +180,9 @@ function getStatus() {
 }
 
 function start() {
-  console.log(`[今日暗盘榜] 已启用，北京时间交易日 ${scheduleLabel()} 自动读取同花顺热榜并更新`);
+  console.log(enabled()
+    ? `[今日暗盘榜] 已启用，北京时间交易日 ${scheduleLabel()} 自动读取同花顺热榜并更新`
+    : '[今日暗盘榜] 已手动关闭，不执行自动更新');
   setTimeout(() => tick().catch(console.error), 1500);
   timer = setInterval(() => tick().catch(console.error), CHECK_INTERVAL_MS);
   timer.unref?.();
@@ -170,10 +198,12 @@ module.exports = {
   DEFAULT_SCHEDULE_MINUTES,
   chinaMinutes,
   executeSync,
+  enabled,
   getStatus,
   manualSync,
   parseSchedule,
   batchRequestGapMs,
+  noteBatchFailure,
   scheduleMinutes,
   start,
   stop,

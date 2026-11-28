@@ -6,6 +6,7 @@ test('dark orders, entitlements and reactions are split out of the legacy app_st
   const source = {
     users: [{
       id: 'u1', name: '用户', goldExpire: 123, serviceExpire: 456, servicePlan: 'service_month',
+      desc: '旧签名', profileDescCustomized: true,
       darkFundEnabled: true, decisionPioneerEnabled: true, darkFundRemaining: 3, darkFundManualRemaining: 1,
       darkFundServiceRemaining: 2, darkFundServicePeriodStart: 100, darkFundServicePeriodExpire: 200,
     }],
@@ -18,6 +19,8 @@ test('dark orders, entitlements and reactions are split out of the legacy app_st
 
   assert.equal('darkFundOrders' in appState, false);
   assert.equal('goldExpire' in appState.users[0], false);
+  assert.equal('desc' in appState.users[0], false);
+  assert.equal('profileDescCustomized' in appState.users[0], false);
   assert.deepEqual(appState.userState.u1, { follows: { u2: 30 } });
   assert.equal(normalized.orders[0].clientRequestId, 'request_123456');
   assert.equal(normalized.entitlements[0].goldExpire, 123);

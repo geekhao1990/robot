@@ -1,6 +1,7 @@
 {
   "navigationStyle": "custom",
   "usingComponents": {
-    "persistent-tab-bar": "/custom-tab-bar/index"
+    "persistent-tab-bar": "/custom-tab-bar/index",
+    "module-links": "/components/module-links/index"
   }
 }

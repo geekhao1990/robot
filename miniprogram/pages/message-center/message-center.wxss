@@ -5,12 +5,10 @@
 .message-item { position: relative; display: flex; align-items: center; min-height: 132rpx; padding: 22rpx 24rpx; border-bottom: 1rpx solid #eee; box-sizing: border-box; }
 .message-item:last-child { border-bottom: 0; }
 .message-item.unread { background: #fffafb; }
-.message-icon { display: flex; flex: 0 0 72rpx; align-items: center; justify-content: center; width: 72rpx; height: 72rpx; margin-right: 20rpx; color: #ff2442; font-size: 26rpx; font-weight: 800; background: #fff0f3; border: 2rpx solid #ffd6dd; border-radius: 50%; }
-.message-icon.dark_ready,.message-icon.dark_recharge { color: #aa6712; background: #fff7df; border-color: #f4dfaa; }
-.message-icon.gold_changed { color: #9a6913; background: linear-gradient(135deg,#fff3bf,#f3d47b); border-color: #e4c163; }
+.message-icon { flex: 0 0 72rpx; width: 72rpx; height: 72rpx; margin-right: 20rpx; }
 .message-body { flex: 1; min-width: 0; }
 .message-title-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
-.message-title { overflow: hidden; font-size: 27rpx; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.message-title { overflow: hidden; font-size: 27rpx; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .message-time { flex-shrink: 0; color: #bbb; font-size: 19rpx; }
 .message-content { display: -webkit-box; margin-top: 10rpx; overflow: hidden; color: #888; font-size: 23rpx; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .unread-dot { position: absolute; top: 24rpx; left: 18rpx; width: 13rpx; height: 13rpx; background: #ff2442; border-radius: 50%; }

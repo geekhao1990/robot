@@ -1,0 +1,10 @@
+.card{background:#fff;border:1rpx solid #edf0f4;border-radius:18rpx;padding:24rpx;margin-top:24rpx;color:#293340}.head{display:flex;flex-wrap:wrap;gap:8rpx;align-items:center;justify-content:space-between;font-size:30rpx;font-weight:600}.time{font-size:20rpx;color:#9098a5;font-weight:400}.metrics{display:flex;flex-wrap:wrap;background:#f6f7fa;border-radius:10rpx;margin-top:20rpx;padding:14rpx 0}.metrics>view{flex:1;min-width:24%;text-align:center}.label,.value{display:block}.label{font-size:20rpx;color:#9299a6}.value{font-size:26rpx;margin-top:8rpx;font-weight:500}.plot{width:100%;height:390rpx}.legend{display:flex;gap:24rpx;font-size:21rpx;margin:24rpx 0 10rpx;color:#9299a6}.status{padding:24rpx;color:#949ca7;font-size:24rpx}.history{height:280rpx}.tr{display:flex;border-bottom:1rpx solid #f0f2f5;padding:12rpx 0;font-size:23rpx;color:#959daa}.tr text{flex:1;text-align:center}.up{color:#e96769}.down{color:#399c80}
+
+.metrics.five-metrics>view{min-width:0;flex-basis:20%}
+.metrics:not(.five-metrics)>view{min-width:50%;padding:8rpx 0}
+.legend{flex-wrap:wrap}
+:host{display:block;min-width:0}
+.card{position:relative;overflow:hidden;box-sizing:border-box}
+.chart-content{position:relative;min-width:0}
+.plot-frame{position:relative;width:100%;height:390rpx;overflow:hidden}
+.plot{display:block;position:absolute;top:0;left:0;width:100%;height:100%}

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>热股榜</title>
+  <style>
+    *{box-sizing:border-box}html,body{margin:0;height:100%;background:#fff;color:#222;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+    body{display:flex;flex-direction:column}nav{height:52px;flex-shrink:0;display:flex;border-bottom:1px solid #eee;background:#fff}
+    button{position:relative;flex:1;border:0;background:none;color:#777;font-family:inherit;font-weight:500;cursor:pointer;font-size:16px}
+    button[aria-selected=true]{color:#222;font-weight:600}button[aria-selected=true]:after{content:"";position:absolute;bottom:7px;height:3px;width:28px;left:calc(50% - 14px);background:#ff245d;border-radius:3px}
+    main{position:relative;flex:1;min-height:0}iframe{width:100%;height:100%;border:0;background:#fff}iframe[hidden]{display:none}
+  </style>
+</head>
+<body>
+  <nav role="tablist" aria-label="热股榜">
+    <button id="tab-eastmoney" role="tab" aria-controls="eastmoney" aria-selected="true" data-tab="eastmoney">东方财富</button>
+    <button id="tab-ths" role="tab" aria-controls="ths" aria-selected="false" data-tab="ths">同花顺</button>
+  </nav>
+  <main>
+    <iframe id="eastmoney" title="东方财富人气榜" role="tabpanel" aria-labelledby="tab-eastmoney" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <iframe id="ths" title="同花顺热股榜" role="tabpanel" aria-labelledby="tab-ths" hidden referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  </main>
+  <script src="hot-rank.js"></script>
+</body>
+</html>

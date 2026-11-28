@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "市场数据",
+  "enablePullDownRefresh": false,
+  "usingComponents": {
+    "module-links": "/components/module-links/index",
+    "persistent-tab-bar": "/custom-tab-bar/index",
+    "page-refresher": "/components/page-refresher/index"
+  }
+}

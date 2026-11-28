@@ -29,7 +29,6 @@
   background: #ececec;
 }
 .cover-stage,
-.cover-bg,
 .cover {
   position: absolute;
   top: 0;
@@ -38,11 +37,6 @@
   height: 100%;
 }
 .cover-stage { overflow: hidden; }
-.cover-bg {
-  opacity: .22;
-  filter: blur(18rpx);
-  transform: scale(1.12);
-}
 .cover { z-index: 1; }
 .video-tag {
   position: absolute;

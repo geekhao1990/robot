@@ -1,0 +1,12 @@
+<view class="card">
+  <view class="head"><text>{{chart.title}}</text><text class="time">{{chart.time}}</text></view>
+  <view wx:if="{{chart.metrics.length}}" class="metrics {{chart.bars ? 'five-metrics' : ''}}"><view wx:for="{{chart.metrics}}" wx:key="label"><text class="label">{{item.label}}</text><text class="value" style="color:{{item.color || '#293340'}}">{{item.value}}</text></view></view>
+  <view wx:if="{{chart.error}}" class="status">{{chart.error}}{{!chart.empty ? '，保留上次数据' : ''}}</view>
+  <view wx:if="{{chart.empty}}" class="status">暂无图表数据</view>
+  <view wx:else class="chart-content">
+    <view wx:if="{{!chart.bars}}" class="legend"><text wx:for="{{chart.series}}" wx:key="name" style="color:{{item.color || '#777'}}">━ {{item.name}}</text><text>{{chart.unit}}</text></view>
+    <view class="plot-frame"><canvas type="2d" id="plot" class="plot" binderror="renderFailed" bindrendererror="renderFailed" /></view>
+    <view wx:if="{{renderError}}" class="status" bindtap="retryDraw">{{renderError}}</view>
+  </view>
+  <scroll-view wx:if="{{chart.rows.length}}" scroll-y class="history"><view class="tr"><text>时间</text><text>上涨</text><text>下跌</text><text>涨停</text><text>跌停</text></view><view class="tr" wx:for="{{chart.rows}}" wx:key="time"><text>{{item.time}}</text><text class="up">{{item.up}}</text><text class="down">{{item.down}}</text><text class="up">{{item.limitUp}}</text><text class="down">{{item.limitDown}}</text></view></scroll-view>
+</view>
