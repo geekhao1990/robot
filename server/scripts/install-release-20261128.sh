@@ -102,6 +102,14 @@ if [[ -d "$BACKUP/app/public/uploads" ]]; then
   cp -a "$BACKUP/app/public/uploads/." "$APP/public/uploads/"
 fi
 
+# 当前 /web 是独立半成品，本次发行不覆盖线上现有版本。
+if [[ -d "$BACKUP/app/public/web" ]]; then
+  if [[ -e "$APP/public/web" ]]; then
+    mv "$APP/public/web" "$BACKUP/release-public-web"
+  fi
+  cp -a "$BACKUP/app/public/web" "$APP/public/web"
+fi
+
 for file in package.json package-lock.json; do
   if [[ -f "$SOURCE/$file" ]]; then
     cp -a "$SOURCE/$file" "$APP/$file"
@@ -136,6 +144,6 @@ done
 trap - EXIT
 SWAPPED=0
 echo "11 月 28 日服务端发行版部署完成"
-echo "保留：.env、data、public/uploads、证书"
+echo "保留：.env、data、public/uploads、证书、public/web"
 echo "服务端口：$PORT_NUMBER"
 echo "回滚备份：$BACKUP"
