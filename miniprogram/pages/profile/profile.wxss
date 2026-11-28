@@ -128,6 +128,20 @@
   box-sizing: border-box;
 }
 .editor-title { color: #222; font-size: 32rpx; font-weight: 700; margin-bottom: 14rpx; }
+.editor-account-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24rpx;
+  margin-bottom: 8rpx;
+  padding: 20rpx 22rpx;
+  background: #fff7f8;
+  border: 1rpx solid #ffe3e7;
+  border-radius: 18rpx;
+}
+.editor-account-copy { min-width: 0; }
+.editor-account-label { color: #333; font-size: 26rpx; font-weight: 600; }
+.editor-account-hint { margin-top: 6rpx; color: #999; font-size: 21rpx; }
 .editor-field { display: flex; align-items: center; min-height: 92rpx; border-bottom: 1rpx solid #f2f2f2; }
 .editor-label { width: 116rpx; color: #555; font-size: 27rpx; }
 .avatar-picker, .editor-button { margin: 0; padding: 0; background: transparent; line-height: normal; }
@@ -144,15 +158,18 @@
 .editor-button.save { color: #fff; background: #ff2058; }
 .editor-logout {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  height: 72rpx;
-  margin: 20rpx 0 0;
+  min-width: 160rpx;
+  height: 60rpx;
+  margin: 0;
+  padding: 0 24rpx;
   color: #d9363e;
-  font-size: 26rpx;
+  font-size: 24rpx;
   line-height: normal;
-  background: #fff1f2;
+  background: #fff;
+  border: 1rpx solid #ffcdd2;
   border-radius: 999rpx;
 }
 .editor-logout::after { border: 0; }

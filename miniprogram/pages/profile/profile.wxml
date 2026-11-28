@@ -43,6 +43,13 @@
   <view wx:if="{{editingProfile}}" class="profile-editor-mask" catchtap="closeProfileEditor">
     <view class="profile-editor" catchtap="noop">
       <view class="editor-title">编辑个人资料</view>
+      <view class="editor-account-action">
+        <view class="editor-account-copy">
+          <view class="editor-account-label">当前账号</view>
+          <view class="editor-account-hint">退出后需要重新登录</view>
+        </view>
+        <button class="editor-logout" bindtap="onLogout">退出登录</button>
+      </view>
       <view class="editor-field">
         <view class="editor-label">ID</view>
         <view class="editor-readonly">{{user.id}}</view>
@@ -57,7 +64,6 @@
         <button class="editor-button cancel" bindtap="closeProfileEditor">取消</button>
         <button class="editor-button save" bindtap="saveProfile" loading="{{savingProfile}}" disabled="{{savingProfile}}">保存</button>
       </view>
-      <button class="editor-logout" bindtap="onLogout">退出登录</button>
     </view>
   </view>
   <scroll-view class="function-scroll" scroll-x enhanced show-scrollbar="{{false}}">

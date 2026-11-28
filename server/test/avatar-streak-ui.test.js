@@ -32,6 +32,10 @@ test('profile avatar preview and compact edit entry replace text action buttons'
   assert.match(markup, /class="edit-pen"[^>]+bindtap="openProfileEditor"/);
   assert.match(markup, /avatar-preview-close[^>]*>×<\/view>/);
   assert.match(markup, /class="editor-logout"[^>]+bindtap="onLogout"/);
+  assert.ok(
+    markup.indexOf('class="editor-logout"') < markup.indexOf('class="editor-field"'),
+    '退出登录按钮应在编辑资料顶部直接显示',
+  );
   assert.doesNotMatch(markup, /class="profile-action"/);
   assert.match(source, /openAvatarPreview\(\)/);
   assert.match(source, /closeAvatarPreview\(\)/);
