@@ -18,6 +18,40 @@ if [[ ! -f "$APP/src/index.js" || ! -d "$APP/public" ]]; then
   exit 1
 fi
 
+resolve_node() {
+  local candidate
+  candidate="$(command -v node 2>/dev/null || true)"
+  if [[ -n "$candidate" && -x "$candidate" ]]; then
+    readlink -f "$candidate"
+    return
+  fi
+  candidate="$(bash -lc 'command -v node 2>/dev/null || true' | tail -n 1)"
+  if [[ -n "$candidate" && -x "$candidate" ]]; then
+    readlink -f "$candidate"
+    return
+  fi
+  for candidate in \
+    /www/server/nodejs/*/bin/node \
+    /root/.nvm/versions/node/*/bin/node \
+    /usr/local/bin/node \
+    /usr/bin/node \
+    /usr/bin/nodejs; do
+    if [[ -x "$candidate" ]]; then
+      readlink -f "$candidate"
+      return
+    fi
+  done
+  ps -eo args= | awk '$1 ~ /(^|\/)node$/ && /robot-api/ { print $1; exit }'
+}
+
+NODE_BIN="${NODE_BIN:-$(resolve_node)}"
+if [[ -z "$NODE_BIN" || ! -x "$NODE_BIN" ]]; then
+  echo "找不到 Node.js。请通过 NODE_BIN=/实际/node/路径 重新执行安装脚本。" >&2
+  exit 1
+fi
+export PATH="$(dirname "$NODE_BIN"):$PATH"
+echo "使用 Node.js：$NODE_BIN ($("$NODE_BIN" --version))"
+
 FILES=(
   src/index.js
   src/upload.js
