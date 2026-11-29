@@ -34,7 +34,7 @@ test('Web cannot bypass free-course rewarded ads; service exemption remains',()=
 });
 function ui(api){
   const noop=()=>{};const app={innerHTML:'',querySelector:()=>null};
-  const context={state:{},app,tabs:{querySelectorAll:()=>[],querySelector:()=>null},renderRoute:noop,renderHome:noop,renderMessages:noop,setChrome:noop,loadPublicSettings:noop,document:{addEventListener:noop,querySelector:()=>null},setInterval:noop,stopDarkPolling:noop,loading:noop,api,escapeHtml:s=>String(s),waterfall:rows=>rows.map(r=>r.id).join(','),console};
+  const context={URL,state:{},app,tabs:{querySelectorAll:()=>[],querySelector:()=>null},renderRoute:noop,renderHome:noop,renderMessages:noop,setChrome:noop,loadPublicSettings:noop,document:{addEventListener:noop,querySelector:()=>null},setInterval:noop,stopDarkPolling:noop,loading:noop,api,escapeHtml:s=>String(s),waterfall:rows=>rows.map(r=>r.id).join(','),console};
   vm.createContext(context);vm.runInContext(fs.readFileSync(path.join(__dirname,'../public/web/core.js'),'utf8'),context);return context;
 }
 test('Live filter and pagination use shared feed; late responses do not replace newer views',async()=>{
@@ -44,4 +44,13 @@ test('Live filter and pagination use shared feed; late responses do not replace 
   pending[1].resolve({list:[{id:'new-course'}],filters:[],hasMore:false});await second;
   pending[0].resolve({list:[{id:'old-course'}],filters:[]});await first;
   assert.match(c.app.innerHTML,/new-course/);assert.doesNotMatch(c.app.innerHTML,/old-course/);
+});
+test('manual share text yields a usable URL while preserving extraction codes',async()=>{
+  const share='我用夸克网盘分享了课程\n链接：https://pan.quark.cn/s/abc123 提取码：abcd';
+  const c=ui(async()=>({resources:[{name:'夸克网盘',url:share}]})),host={innerHTML:''};
+  assert.equal(c.webResourceLink(share),'https://pan.quark.cn/s/abc123');
+  assert.equal(c.webResourceLink('pan.quark.cn/s/abc123'),'https://pan.quark.cn/s/abc123');
+  assert.equal(c.webResourceLink('javascript:alert(1)'),'');
+  c.requireWebLogin=()=>true;c.state.currentNote={id:'manual'};c.document.getElementById=()=>host;
+  await c.getResource('manual');assert.match(host.innerHTML,/href="https:\/\/pan.quark.cn\/s\/abc123"/);assert.match(host.innerHTML,/提取码：abcd/);
 });

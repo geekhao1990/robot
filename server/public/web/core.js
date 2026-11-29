@@ -69,12 +69,28 @@ renderRoute = function(name) {
   if(name==='tutorials')return renderTutorials();
   return coreRouteBase(name);
 };
+function webResourceLink(value) {
+  const text = String(value || '').trim();
+  const match = text.match(/https?:\/\/[^\s<>"'「」『』【】（）()，。；]+|(?:pan\.quark\.cn|pan\.baidu\.com)\/[^\s<>"'「」『』【】（）()，。；]+/i);
+  if (!match) return '';
+  try {
+    const url = new URL(/^https?:\/\//i.test(match[0]) ? match[0] : `https://${match[0]}`);
+    return ['https:', 'http:'].includes(url.protocol) ? url.href : '';
+  } catch (_) { return ''; }
+}
 getResource = async function(id) {
   if(!requireWebLogin())return;
   try {
     const result=await api(`/api/notes/${encodeURIComponent(id)}/resource`);
     const host=document.getElementById('resourceLinks');
-    if(host&&state.currentNote?.id===id)host.innerHTML=(result.resources||[]).filter(r=>/^https?:\/\//i.test(r.url||'')).map(r=>`<a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(r.name||'打开课程资料')}</a>`).join('');
+    if(host&&state.currentNote?.id===id){
+      const resources=(result.resources?.length?result.resources:result.url?[{url:result.url}]:[]).filter(r=>r&&String(r.url||'').trim());
+      if(!resources.length)return toast('管理员尚未配置获取地址');
+      host.innerHTML=resources.map(r=>{
+        const url=webResourceLink(r.url);
+        return `<section class="resource-item">${url?`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(r.name||'打开课程资料')}</a>`:'<p>地址格式无法识别，请复制下方内容或联系客服</p>'}<p style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text">${escapeHtml(r.url)}</p></section>`;
+      }).join('');
+    }
   }catch(error){toast(error.message)}
 };
 function showCoreGift() {
