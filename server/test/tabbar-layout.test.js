@@ -68,6 +68,7 @@ test('服务器开关决定底部加号、已经展开的菜单和个人页入�
   config = {reviewModeEnabled:true, goldFingerEntryEnabled:true, tonghuaHotEnabled:false, calendarEnabled:true, darkFundRankingEnabled:false};
   bar.applySettings(await mod.exports.getAppSettings());
   assert.equal(bar.data.list[2].spacer,true);
+  assert.notEqual(bar.data.list[2].plus,true);
   assert.equal(bar.data.quickVisible,false);
   bar.switchTab({currentTarget:{dataset:{index:2}}});
   assert.equal(bar.data.quickVisible,false);
@@ -77,6 +78,7 @@ test('服务器开关决定底部加号、已经展开的菜单和个人页入�
   config.goldFingerEntryEnabled=false;
   bar.applySettings(await mod.exports.getAppSettings());
   assert.equal(bar.data.list[2].plus,true);
+  assert.notEqual(bar.data.list[2].spacer,true);
   assert.deepEqual(marketEntries(),['calendar']);
 });
 

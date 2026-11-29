@@ -5,11 +5,10 @@ const { quickEntries } = require('../utils/function-entries');
 const giftCardFocus = require('../utils/gift-card-focus');
 
 function makeList(settings = {}) {
-  const middle = {
-    action: 'quickEntry',
-    text: '功能入口',
-    plus: true,
-  };
+  const reviewModeEnabled = settings.reviewModeEnabled === true;
+  const middle = reviewModeEnabled
+    ? { action: 'reviewMode', text: '', spacer: true }
+    : { action: 'quickEntry', text: '功能入口', plus: true };
   return [
     { pagePath: '/pages/index/index', text: '首页' },
     { pagePath: '/pages/tutorials/tutorials', text: '怎么用' },
@@ -103,7 +102,12 @@ Component({
     },
 
     applySettings(settings) {
-        this.setData({ list: makeList(settings), quickEntries: quickEntries(settings) });
+      const reviewModeEnabled = settings && settings.reviewModeEnabled === true;
+      this.setData({
+        list: makeList(settings),
+        quickEntries: quickEntries(settings),
+        quickVisible: reviewModeEnabled ? false : this.data.quickVisible,
+      });
     },
 
     openQuickEntry() {
