@@ -103,4 +103,3 @@ document.addEventListener('click',event=>{
 document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeQuickEntry();document.querySelector('#coreGift')?.remove()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCoreBadge()});
 setInterval(()=>{if(!document.hidden)refreshCoreBadge()},30000);
-
