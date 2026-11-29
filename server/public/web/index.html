@@ -9,13 +9,16 @@
   <link rel="stylesheet" href="/web/account.css?v=2026092901" />
   <link rel="stylesheet" href="/web/features.css?v=2026100201" />
   <link rel="stylesheet" href="/web/dark-funds.css?v=2026100701" />
+  <link rel="stylesheet" href="/web/core.css?v=2026112901" />
 </head>
 <body>
   <div class="app-shell">
     <main id="app" class="content"><div class="loading-page"><i></i><span>加载中</span></div></main>
     <nav id="tabbar" class="tabbar">
       <button data-route="home" class="active"><em>首页</em></button>
+      <button data-route="tutorials"><em>怎么用</em></button>
       <button data-action="quick-entry" class="finger-tab" aria-label="功能入口" style="visibility:hidden" disabled><span class="plus-btn">＋</span></button>
+      <button data-route="messages"><em>通知</em><span class="core-badge" hidden></span></button>
       <button data-route="profile"><em>我</em></button>
     </nav>
   </div>
@@ -23,6 +26,7 @@
   <script src="/web/app.js?v=2026112202" defer></script>
   <script src="/web/features.js?v=2026100705" defer></script>
   <script src="/web/dark-funds.js?v=2026112203" defer></script>
+  <script src="/web/core.js?v=2026112901" defer></script>
   <script src="/web/boot.js?v=2026092825" defer></script>
 </body>
 </html>

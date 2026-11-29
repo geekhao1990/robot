@@ -230,7 +230,8 @@ module.exports = function register(router, HttpError) {
     }
     const resources = resourceList(note);
     if (!resources.length) throw new HttpError(404, '暂未配置获取地址');
-    if (webClient(ctx) && !(Number(reader.serviceExpire) > Date.now())) throw new HttpError(403, '请在小程序领取网盘资料');
+    // Paid courses share course rights; free courses still require the mini-program ad flow.
+    if (webClient(ctx) && policy.isFree(note, data) && !(Number(reader.serviceExpire) > Date.now())) throw new HttpError(403, '免费课程请在小程序完成激励广告后领取');
     return { resources, url: resources[0].url };
   });
 
