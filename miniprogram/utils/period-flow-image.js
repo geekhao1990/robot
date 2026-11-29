@@ -11,10 +11,21 @@ const digits = '0123456789+-.';
 const labels = '主力净流入散户明暗盘';
 const advances = [.4875,.325,.4625,.5,.5,.4875,.5,.425,.5125,.5,.5125,.3875,.2];
 
+function canvasPixelRatio(wxApi) {
+  let pixelRatio = 1;
+  try {
+    const info = typeof wxApi.getWindowInfo === 'function' ? wxApi.getWindowInfo() : wxApi.getSystemInfoSync();
+    pixelRatio = Math.max(1, Math.min(4, Number(info && info.pixelRatio) || 1));
+  } catch (error) {}
+  return pixelRatio;
+}
+
 function paint(canvas, atlas, bounds, nodes, flow) {
+  const pixelRatio = canvasPixelRatio(wx);
+  canvas.width = Math.round(bounds.width * pixelRatio);
+  canvas.height = Math.round(bounds.height * pixelRatio);
   const ctx = canvas.getContext('2d');
-  canvas.width = Math.round(bounds.width);
-  canvas.height = Math.round(bounds.height);
+  ctx.scale(pixelRatio, pixelRatio);
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, bounds.width, bounds.height);
   ctx.translate(-bounds.left, -bounds.top);
@@ -107,4 +118,4 @@ function exportPeriodFlow(page, flow, view) {
     });
   });
 }
-module.exports = { exportPeriodFlow };
+module.exports = { exportPeriodFlow, canvasPixelRatio };

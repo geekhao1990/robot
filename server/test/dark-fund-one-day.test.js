@@ -281,3 +281,83 @@ test('中文黑体和备用数字字体随包内置，WOFF文件完整且附许�
     assert.match(fs.readFileSync(path.join(__dirname, '../../miniprogram/styles/font-licenses', license), 'utf8'), /SIL OPEN FONT LICENSE/);
   }
 });
+
+test('全屏资金图按设备像素比导出高分画布，预览仍使用原逻辑尺寸', async () => {
+  const utilsPath = require.resolve('../../miniprogram/utils/period-flow-image');
+  delete require.cache[utilsPath];
+  const { exportPeriodFlow, canvasPixelRatio } = require(utilsPath);
+  assert.equal(canvasPixelRatio({ getWindowInfo: () => ({ pixelRatio: 3 }) }), 3);
+  assert.equal(canvasPixelRatio({ getSystemInfoSync: () => ({ pixelRatio: 2.625 }) }), 2.625);
+  assert.equal(canvasPixelRatio({ getWindowInfo: () => ({ pixelRatio: 8 }) }), 4);
+
+  const makeNode = (overrides = {}) => Object.assign({
+    left: 0, top: 0, width: 20, height: 20, right: 20, bottom: 20,
+    fontSize: '12px', fontWeight: '400', fontFamily: 'sans-serif', color: '#000',
+    backgroundColor: '#000', letterSpacing: '0', paddingBottom: '0',
+    borderTopWidth: '1', borderBottomWidth: '1', borderTopColor: '#000', borderRadius: '0',
+  }, overrides);
+  const nodeRows = [
+    [makeNode({ bottom: 40 })],
+    Array.from({ length: 6 }, () => makeNode()),
+    [], [makeNode()], [], [makeNode()], [makeNode()], [], [], [makeNode()], [makeNode()], [],
+    [makeNode(), makeNode()], [makeNode(), makeNode()], [],
+    [], [makeNode(), makeNode(), makeNode()], [makeNode(), makeNode(), makeNode()],
+  ];
+  const scaleCalls = [];
+  const context = new Proxy({
+    measureText: text => ({ width: String(text).length * 6 }),
+    scale: (...args) => scaleCalls.push(args),
+  }, {
+    get(target, key) {
+      if (key in target) return target[key];
+      if (typeof key === 'string') target[key] = () => {};
+      return target[key];
+    },
+    set(target, key, value) { target[key] = value; return true; },
+  });
+  const canvas = {
+    width: 0, height: 0, getContext: () => context,
+    createImage: () => {
+      const image = {};
+      Object.defineProperty(image, 'src', { set() { queueMicrotask(() => image.onload && image.onload()); } });
+      return image;
+    },
+  };
+  let exported;
+  const query = {
+    in: () => query,
+    select: () => ({ fields: () => query }),
+    selectAll: () => ({ fields: () => query }),
+    exec: callback => callback([{ left: 0, top: 0, width: 320, height: 240, dataset: { view: 'main' } }, { node: canvas }, ...nodeRows]),
+  };
+  const previousWx = global.wx;
+  global.wx = {
+    getWindowInfo: () => ({ pixelRatio: 3 }),
+    createSelectorQuery: () => query,
+    canvasToTempFilePath: (options, page) => {
+      assert.equal(page, 'page');
+      exported = options;
+      options.success({ tempFilePath: '/tmp/flow.png' });
+    },
+  };
+  try {
+    const flow = {
+      unitLabel: '万元',
+      summary: [{ label: '主力净流入', text: '1.0', positive: true }, { label: '散户流入', text: '-1.0', positive: false }],
+      dayBars: [
+        { label: '明盘', text: '0.8', positive: true },
+        { label: '暗盘', text: '0.2', positive: true },
+        { label: '散户', text: '-1.0', positive: false },
+      ],
+    };
+    const result = await exportPeriodFlow('page', flow, 'main');
+    assert.deepEqual(Array.from(scaleCalls), [[3, 3]]);
+    assert.equal(canvas.width, 960);
+    assert.equal(canvas.height, 720);
+    assert.equal(exported.destWidth, 960);
+    assert.equal(exported.destHeight, 720);
+    assert.deepEqual(result, { path: '/tmp/flow.png', width: 320, height: 240 });
+  } finally {
+    global.wx = previousWx;
+  }
+});
