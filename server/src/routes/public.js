@@ -56,7 +56,7 @@ module.exports = function register(router, HttpError) {
   router.get('/api/feed', (ctx) => {
     const { tab = 'discover', page = 1, size = 10 } = ctx.query;
     const d = contentData();
-    if (tab === 'live' && d.settings?.reviewModeEnabled === true) {
+    if (tab === 'live' && reviewModeApplies(ctx, d)) {
       return { list: [], hasMore: false, total: 0, filters: [] };
     }
     let reader = optionalReader(ctx, d);

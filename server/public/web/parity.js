@@ -20,7 +20,7 @@ noteCard=function(note){
 };
 function parityHomeShell(){
   const tab=state.homeTab;
-  return `<section class="mp-home"><header class="home-header"><div class="home-tabs">${[['following','关注'],['discover','发现'],['live','直播课']].filter(([key])=>key!=='live'||state.settings?.reviewModeEnabled!==true).map(([key,label])=>`<button data-mp-tab="${key}" class="${tab===key?'active':''}">${label}</button>`).join('')}</div><button class="search-box" data-action="search"><i class="search-icon"></i><span>搜索</span></button></header><div class="mp-refresh" aria-live="polite"></div><div id="mpFilters"></div><section id="mpFeed" class="feed"></section><button id="mpMore" class="mp-more" data-mp-action="more">加载中…</button>${tab==='live'?`<div class="mp-module-links">${parityMenu()}</div>`:''}</section>`;
+  return `<section class="mp-home"><header class="home-header"><div class="home-tabs">${[['following','关注'],['discover','发现'],['live','直播课']].map(([key,label])=>`<button data-mp-tab="${key}" class="${tab===key?'active':''}">${label}</button>`).join('')}</div><button class="search-box" data-action="search"><i class="search-icon"></i><span>搜索</span></button></header><div class="mp-refresh" aria-live="polite"></div><div id="mpFilters"></div><section id="mpFeed" class="feed"></section><button id="mpMore" class="mp-more" data-mp-action="more">加载中…</button>${tab==='live'?`<div class="mp-module-links">${parityMenu()}</div>`:''}</section>`;
 }
 function parityFilters(){
   const host=document.querySelector('#mpFilters');if(!host)return;
