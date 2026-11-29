@@ -65,7 +65,7 @@ function activateOrder(data, order, transactionId) {
       dedupeKey: `gold-payment:${order.id}`,
     }
     : order.product === 'course_month' ? {
-      type: 'gold_opened', title: '直播课已开通', content: '直播课有效期已增加30天，收费课程可直接领取。', targetType: 'none', dedupeKey: `course-payment:${order.id}`,
+      type: 'gold_opened', title: '所有老师直播课已开通', content: '所有老师直播课有效期已增加30天。', targetType: 'none', dedupeKey: `course-payment:${order.id}`,
     } : {
       type: 'dark_recharge',
       title: product.days ? '普通查询套餐已开通' : '暗盘查询次数到账',

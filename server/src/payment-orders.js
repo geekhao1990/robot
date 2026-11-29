@@ -31,7 +31,7 @@ const PRODUCTS = Object.freeze({
     id: 'gold_year', amount: 990, goldDays: 365, prefix: 'GYP', description: '金手指年度权益（需看激励广告）', goodsName: '金手指365天', orderName: '金手指 · 365天',
   }),
   course_month: Object.freeze({
-    id: 'course_month', amount: 2000, courseDays: 30, prefix: 'CRM', description: '直播课30天', goodsName: '直播课30天', orderName: '直播课 · 30天',
+    id: 'course_month', amount: 1900, courseDays: 30, prefix: 'CRM', description: '所有老师直播课30天', goodsName: '所有老师直播课30天', orderName: '所有老师直播课 · 30天',
   }),
 });
 

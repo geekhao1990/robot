@@ -58,12 +58,15 @@ function setup(options = {}) {
   return { data, call, paymentInputs, router };
 }
 
-test('course month charges 20, grants only course days, callback is idempotent', async()=>{
- const {data,call}=setup({amount:2000});
+test('all-teacher course month charges 19, grants only course days, callback is idempotent', async()=>{
+ const {data,call,paymentInputs}=setup({amount:1900});
  const before=Date.now();
  const order=await call('POST','/api/course/purchase-orders',{amount:1,goldDays:30});
  assert.equal(data.paymentOrders[0].goldDays,0);
- assert.equal(order.amount,2000);
+ assert.equal(data.paymentOrders[0].productName,'所有老师直播课 · 30天');
+ assert.equal(order.amount,1900);
+ assert.equal(paymentInputs[0].amount,1900);
+ assert.equal(paymentInputs[0].description,'所有老师直播课30天');
  const result=await call('GET',`/api/course/purchase-orders/${order.orderId}`);
  const u=data.users[0], expiry=u.courseExpire;
  assert(expiry>=before+30*86400000&&expiry<=Date.now()+30*86400000);
@@ -75,7 +78,7 @@ test('course month charges 20, grants only course days, callback is idempotent',
 });
 
 test('bundles never shorten already longer gold entitlement',async()=>{
- for(const [route,sku,amount] of [['/api/course/purchase-orders',null,2000],['/api/dark-funds/topup-orders','dark_fund_10',100]]){
+ for(const [route,sku,amount] of [['/api/course/purchase-orders',null,1900],['/api/dark-funds/topup-orders','dark_fund_10',100]]){
   const {data,call}=setup({amount});const expiry=Date.now()+365*86400000;data.users[0].goldExpire=expiry;
   const order=await call('POST',route,{sku});await call('GET',`${route}/${order.orderId}`);
   assert.equal(data.users[0].goldExpire,expiry);

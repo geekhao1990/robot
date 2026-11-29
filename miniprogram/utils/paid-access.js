@@ -9,7 +9,7 @@ async function ensureAccess(kind){
     const user=await store.syncMe();
     if(active(user,kind))return true;
     if(kind==='gold')return false;
-    const confirmed=await confirmPurchase('直播课30天','¥20.00','收费课程直接领取；免费课程需看激励广告，服务包用户免广告。');
+    const confirmed=await confirmPurchase('所有老师直播课30天','¥19.00','免费课程需看激励广告，服务包用户免广告。');
     if(!confirmed)return false;
     wx.showLoading({title:'创建订单',mask:true});
     const order=await api.createCoursePurchaseOrder();

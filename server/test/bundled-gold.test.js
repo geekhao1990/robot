@@ -23,8 +23,11 @@ test('course helpers preserve expiry in persisted app snapshot and require suppo
 test('admin exposes course controls; gold confirmation has no validity-period extra text',()=>{
  const read=f=>fs.readFileSync(path.join(__dirname,'../..',f),'utf8');
  const admin=read('server/public/admin/index.html');
+ const paidAccess=read('miniprogram/utils/paid-access.js');
  assert.match(admin,/setCourseMember\([^\n]+30,this/);assert.match(admin,/setCourseMember\([^\n]+365,this/);assert.match(admin,/关闭课程会员/);
  assert.match(admin,/\/course'/);
+ assert.match(paidAccess,/confirmPurchase\('所有老师直播课30天','¥19\.00','免费课程需看激励广告，服务包用户免广告。'\)/);
+ assert.doesNotMatch(paidAccess,/收费课程直接领取/);
  for(const f of ['miniprogram/utils/paid-access.js','miniprogram/pages/detail/detail.js'])assert.doesNotMatch(read(f),/有效期内通过激励广告查看；到期后需续费/);
 });
 test('database reload no longer backfills bundled gold or adds query credits',()=>{
