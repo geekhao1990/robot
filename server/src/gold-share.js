@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const db = require('./db');
+const { feishuTokens, sendFeishuTargets } = require('./feishu-webhooks');
 const { screenshotHtml } = require('./replay-browser');
 
 const WIDTH = 1080;
@@ -161,7 +162,17 @@ function webhookStatus(response, result, channel) {
   return { state: 'failed', error: String(result.msg || `HTTP ${response.status}`) };
 }
 
-async function sendPosterToChannel({ channel, settings, poster, request = fetch }) {
+async function sendPosterToChannel(options) {
+  if (options.channel !== 'feishu') return sendPosterToTarget(options);
+  const tokens = feishuTokens(options.settings);
+  if (!tokens.length) return { state: 'disabled', error: '' };
+  const result = await sendFeishuTargets(tokens, token => sendPosterToTarget({
+    ...options, settings: { ...options.settings, replayFeishuToken: token },
+  }));
+  return { ...result, state: result.state === 'unknown' ? 'failed' : result.state };
+}
+
+async function sendPosterToTarget({ channel, settings, poster, request = fetch }) {
   const token = channel === 'dingTalk' ? settings.replayRobotToken : settings.replayFeishuToken;
   if (!token) return { state: 'disabled', error: '' };
   const summary = `${poster.record.date}｜${fingerText(poster.record.finger)}｜阳谱 ${poster.record.yang}%｜阴谱 ${poster.record.yin}%｜趋势 ${trendText(poster.record.trend)}｜建议水位 ${Number(poster.record.position) || 0}%`;
@@ -216,7 +227,7 @@ function robotConfiguration(data) {
   const settings = data.settings || {};
   return {
     dingTalk: Boolean(settings.replayRobotToken),
-    feishu: Boolean(settings.replayFeishuToken),
+    feishu: feishuTokens(settings).length > 0,
   };
 }
 

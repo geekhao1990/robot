@@ -2,6 +2,8 @@ const { isLiveCourse, courseTitle } = require('./live-course');
 const { resourceList } = require('./resource-links');
 const { shareUrl } = require('./replay-quark');
 
+const { feishuTokens, sendFeishuTargets } = require('./feishu-webhooks');
+
 const CHANNELS = {
   dingTalk: {
     label: '钉钉',
@@ -136,7 +138,7 @@ function createRobot(store, request = fetch) {
     if (record.state === 'sending' && !inFlight.has(key)) {
       return { state: 'unknown', error: '上次发送结果未确认' };
     }
-    return { state: record.state, error: record.error || '' };
+    return { state: record.state, error: record.error || '', ...(channel === 'feishu' && record.targets ? { targets: record.targets } : {}) };
   }
 
   function status(note) {
@@ -148,7 +150,8 @@ function createRobot(store, request = fetch) {
   async function deliver(note, channel, record, manual) {
     const config = CHANNELS[channel];
     const token = data().settings?.[config.setting];
-    if (!token) {
+    const tokens = channel === 'feishu' ? feishuTokens(data().settings) : [];
+    if (channel === 'feishu' ? !tokens.length : !token) {
       if (record.state === 'sent') return;
       Object.assign(record, { state: 'failed', error: `尚未配置${config.label}机器人` });
     } else {
@@ -165,8 +168,15 @@ function createRobot(store, request = fetch) {
         return;
       }
       try {
-        record.error = await postText(channel, token, clipboardText(note, record.url), request);
-        record.state = record.error ? 'failed' : 'sent';
+        if (channel === 'feishu') {
+          Object.assign(record, await sendFeishuTargets(tokens, async target => {
+            const error = await postText(channel, target, clipboardText(note, record.url), request);
+            return { state: error ? 'failed' : 'sent', error };
+          }));
+        } else {
+          record.error = await postText(channel, token, clipboardText(note, record.url), request);
+          record.state = record.error ? 'failed' : 'sent';
+        }
       } catch {
         record.state = 'unknown';
         record.error = `发送结果未确认，请先查看${config.label}群`;

@@ -1997,8 +1997,9 @@ async function renderSettings() {
           <input id="settingReplayDingTalk" type="password" autocomplete="new-password" placeholder="${settings.replayDingTalkConfigured ? '已配置，留空保留' : '粘贴钉钉群机器人的完整 Webhook 地址'}" />
         </div>
         <div class="field">
-          <label for="settingReplayFeishu">直播课飞书机器人 Webhook</label>
-          <input id="settingReplayFeishu" type="password" autocomplete="new-password" placeholder="${settings.replayFeishuConfigured ? '已配置，留空保留' : '粘贴飞书群机器人的完整 Webhook 地址'}" />
+          <label for="settingReplayFeishu">飞书机器人 Webhook 列表（直播课 / 金手指）</label>
+          <textarea id="settingReplayFeishu" rows="4" autocomplete="off" spellcheck="false" placeholder="${settings.replayFeishuConfigured ? `已配置 ${settings.replayFeishuCount || 1} 个，留空保留` : '每行填写一个完整 Webhook 地址，也支持 JSON 数组'}"></textarea>
+          <div class="hint">填写后替换整个列表；增加机器人时请包含原有地址。留空保留，输入 [] 清空。重复地址只发送一次。</div>
         </div>
         <div class="field">
           <label>普通查询数据源网址</label>
@@ -2363,7 +2364,7 @@ function saveSettings() {
     liveCoursesAllFreeEnabled: document.getElementById('settingLiveCoursesAllFreeEnabled').checked,
     liveCoursesAllFreeUntil: document.getElementById('settingLiveCoursesAllFreeUntil').value,
     replayDingTalkWebhookToken: document.getElementById('settingReplayDingTalk').value.trim(),
-    replayFeishuWebhookToken: document.getElementById('settingReplayFeishu').value.trim(),
+    replayFeishuWebhookTokens: document.getElementById('settingReplayFeishu').value.trim(),
     darkFundCloseApiUrl: document.getElementById('settingDarkFundCloseApiUrl').value.trim(),
     darkFundCloseUsername: document.getElementById('settingDarkFundCloseUsername').value.trim(),
     darkFundClosePassword: document.getElementById('settingDarkFundClosePassword').value,
@@ -2395,9 +2396,9 @@ function saveSettings() {
         dingTalkField.placeholder = '已配置，留空保留';
       }
       const feishuField = document.getElementById('settingReplayFeishu');
-      if (feishuField && saved.replayFeishuConfigured && feishuField.value.trim() === body.replayFeishuWebhookToken) {
+      if (feishuField && feishuField.value.trim() === body.replayFeishuWebhookTokens) {
         feishuField.value = '';
-        feishuField.placeholder = '已配置，留空保留';
+        feishuField.placeholder = saved.replayFeishuConfigured ? `已配置 ${saved.replayFeishuCount} 个，留空保留` : '每行填写一个完整 Webhook 地址，也支持 JSON 数组';
       }
       showAdminToast('设置已保存');
     })
