@@ -2,10 +2,10 @@ const crypto = require('crypto');
 const db = require('../db');
 const auth = require('../auth');
 const { pubUser } = require('../util');
-const { activateService, activateCloseDarkFund, addManualDarkFundQuota } = require('../membership');
+const { activateService, activateCourse, activateCloseDarkFund, addManualDarkFundQuota } = require('../membership');
 const { pushNotification } = require('../notifications');
 
-const CARD_TYPES = Object.freeze({
+const LEGACY_CARD_TYPES = Object.freeze({
   gold: Object.freeze({ type: 'gold', label: '金手指卡', days: 360, quota: 5 }),
   service_month: Object.freeze({ type: 'service_month', label: '服务包月卡', days: 30, quota: 15 }),
   service_year: Object.freeze({ type: 'service_year', label: '服务包年卡', days: 360, quota: 15 }),
@@ -15,6 +15,16 @@ const CARD_TYPES = Object.freeze({
   dark_100: Object.freeze({ type: 'dark_100', label: '暗盘100次卡', quota: 100 }),
   dark_180: Object.freeze({ type: 'dark_180', label: '暗盘180次卡', quota: 180 }),
 });
+
+const CARD_TYPES = Object.freeze({
+  service_month: LEGACY_CARD_TYPES.service_month,
+  service_half_year: Object.freeze({ type: 'service_half_year', label: '服务包半年卡', days: 180, quota: 15 }),
+  service_year: LEGACY_CARD_TYPES.service_year,
+  course_month: Object.freeze({ type: 'course_month', label: '直播课月卡', days: 30, quota: 0 }),
+  course_half_year: Object.freeze({ type: 'course_half_year', label: '直播课半年卡', days: 180, quota: 0 }),
+  course_year: Object.freeze({ type: 'course_year', label: '直播课年卡', days: 365, quota: 0 }),
+});
+const REDEEMABLE_CARD_TYPES = Object.freeze({ ...LEGACY_CARD_TYPES, ...CARD_TYPES });
 
 // All card mutations are serialized; the card and entitlement are saved together.
 let queue = Promise.resolve();
@@ -42,7 +52,8 @@ module.exports = function register(router, HttpError) {
   };
   const expireAtFor = (user, type) => {
     if (type === 'gold') return Number(user.goldExpire) || 0;
-    if (type === 'service_month' || type === 'service_year') return Number(user.serviceExpire) || 0;
+    if (type === 'service_month' || type === 'service_half_year' || type === 'service_year') return Number(user.serviceExpire) || 0;
+    if (['course_month', 'course_half_year', 'course_year'].includes(type)) return Number(user.courseExpire) || 0;
     if (type === 'dark_month') return Number(user.darkFundCloseExpire) || 0;
     return 0;
   };
@@ -55,13 +66,11 @@ module.exports = function register(router, HttpError) {
   router.post('/api/admin/gift-cards', (ctx) => {
     admin(ctx);
     const body = ctx.body || {};
-    const type = String(body.type || 'gold');
+    const type = String(body.type || '');
     const count = body.count === undefined ? 10 : Number(body.count);
-    const baseDefinition = CARD_TYPES[type];
+    const baseDefinition = Object.prototype.hasOwnProperty.call(CARD_TYPES, type) ? CARD_TYPES[type] : null;
     if (!baseDefinition) throw new HttpError(400, '请选择有效的礼品卡类型');
-    const days = type === 'gold' && body.days !== undefined ? Number(body.days) : baseDefinition.days;
-    if (type === 'gold' && (!Number.isInteger(days) || days < 1 || days > 3650)) throw new HttpError(400, '金手指有效天数须为1至3650的整数');
-    const definition = { ...baseDefinition, ...(type === 'gold' ? { days } : {}) };
+    const definition = baseDefinition;
     if (!Number.isInteger(count) || count < 1 || count > 10) throw new HttpError(400, '一次可生成1至10张礼品卡');
     return serialize(async () => {
       const data = db.get();
@@ -106,7 +115,7 @@ module.exports = function register(router, HttpError) {
       if (!user) throw new HttpError(401, '用户不存在');
       const card = (data.giftCards || []).find((item) => item.codeHash === digest(code));
       if (!card) throw new HttpError(400, '卡密无效，请检查后重试');
-      const baseDefinition = CARD_TYPES[card.type];
+      const baseDefinition = Object.prototype.hasOwnProperty.call(REDEEMABLE_CARD_TYPES, card.type) ? REDEEMABLE_CARD_TYPES[card.type] : null;
       if (!baseDefinition) throw new HttpError(410, '该卡种已停用，请联系管理员更换礼品卡');
       const days = card.days === undefined ? baseDefinition.days : Number(card.days);
       if (card.type === 'gold' && (!Number.isInteger(days) || days < 1 || days > 3650)) throw new HttpError(400, '卡片有效天数异常，请联系管理员');
@@ -124,8 +133,10 @@ module.exports = function register(router, HttpError) {
         user.goldExpire = Math.max(Number(user.goldExpire) || 0, now) + definition.days * 86400000;
         addManualDarkFundQuota(user, definition.quota, now);
         user.goldQuotaGiftMigrated = true;
-      } else if (card.type === 'service_month' || card.type === 'service_year') {
+      } else if (card.type === 'service_month' || card.type === 'service_half_year' || card.type === 'service_year') {
         activateService(user, card.type, now);
+      } else if (['course_month', 'course_half_year', 'course_year'].includes(card.type)) {
+        activateCourse(user, definition.days, now);
       } else if (card.type === 'dark_month') {
         activateCloseDarkFund(user, now);
       } else {
@@ -135,11 +146,11 @@ module.exports = function register(router, HttpError) {
       Object.assign(card, { status: 'redeemed', redeemedBy: userId, redeemedAt: now });
       pushNotification(data, userId, {
         type: 'dark_recharge',
-        title: card.type.startsWith('service_') ? '服务包开通成功' : card.type === 'dark_month' ? '暗盘包月开通成功' : '暗盘次数充值成功',
-        content: card.type.startsWith('service_') ? '服务包已生效：全功能开放，暗盘查询不限次数，免激励广告。' : card.type === 'dark_month'
+        title: card.type.startsWith('course_') ? '直播课权益开通成功' : card.type.startsWith('service_') ? '服务包开通成功' : card.type === 'dark_month' ? '暗盘包月开通成功' : '暗盘次数充值成功',
+        content: card.type.startsWith('course_') ? `${definition.label}已生效，所有老师直播课权益增加${definition.days}天。` : card.type.startsWith('service_') ? '服务包已生效：全功能开放，暗盘查询不限次数，免激励广告。' : card.type === 'dark_month'
           ? '暗盘包月已生效，30天内可无限次使用普通查询'
           : `${definition.label}已生效，当前剩余${Number(user.darkFundRemaining) || 0}次`,
-        targetType: 'dark_home',
+        targetType: card.type.startsWith('course_') ? 'none' : 'dark_home',
         dedupeKey: `gift-card:${card.id}`,
         createdAt: now,
       });

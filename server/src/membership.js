@@ -5,6 +5,7 @@ const SERVICE_QUOTA_PERIOD_MS = 30 * DAY_MS;
 
 const SERVICE_PLANS = Object.freeze({
   service_month: Object.freeze({ id: 'service_month', name: '服务包月卡', days: 30 }),
+  service_half_year: Object.freeze({ id: 'service_half_year', name: '服务包半年卡', days: 180 }),
   service_year: Object.freeze({ id: 'service_year', name: '服务包年卡', days: 360 }),
 });
 
@@ -39,7 +40,7 @@ function activateCloseDarkFund(user, now = Date.now(), days = 30) {
 }
 
 function activateCourse(user, days = 30, now = Date.now()) {
-  if (!user || ![30, 365].includes(days)) throw new Error('课程会员期限须为30天或365天');
+  if (!user || ![30, 180, 365].includes(days)) throw new Error('课程会员期限须为30天、180天或365天');
   user.courseExpire = Math.max(Number(user.courseExpire) || 0, now) + days * DAY_MS;
   user.darkFundEnabled = true;
   return user;

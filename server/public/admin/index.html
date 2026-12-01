@@ -313,14 +313,12 @@ function showAdminToast(message, type = 'success') {
 const TITLES = { overview: '数据概览', notes: '笔记管理', goldFinger: '金手指数据', users: '用户管理', darkFundOrders: '暗盘工单', paymentOrders: '订单管理', withdrawals: '历史提现记录', points: '积分记录', logs: '操作日志', categories: '笔记类型', settings: '功能设置' };
 const BASE_CATEGORIES = ['资料', '课程', '金手指', '广告'];
 const GIFT_CARD_LABELS = {
-  gold: '金手指卡（历史停用）',
   service_month: '服务包月卡（30天 · 全功能 · 暗盘不限次 · 免激励广告）',
+  service_half_year: '服务包半年卡（180天 · 全功能 · 暗盘不限次 · 免激励广告）',
   service_year: '服务包年卡（360天 · 全功能 · 暗盘不限次 · 免激励广告）',
-  dark_month: '暗盘包月卡（30天普通查询无限）',
-  dark_1: '暗盘1次卡',
-  dark_50: '暗盘50次卡',
-  dark_100: '暗盘100次卡',
-  dark_180: '暗盘180次卡',
+  course_month: '直播课月卡（30天 · 所有老师直播课）',
+  course_half_year: '直播课半年卡（180天 · 所有老师直播课）',
+  course_year: '直播课年卡（365天 · 所有老师直播课）',
 };
 TITLES.giftCards = '礼品卡管理';
 TITLES.aiMedia = 'AI自媒体';
@@ -2414,15 +2412,15 @@ function renderGiftCards(page = 1) {
     const rows = result.list.map((card) => {
       const code = card.code || '';
       const copyButton = code ? `<button class="btn-sm" onclick='copyGiftCode(${JSON.stringify(code)})'>复制卡密</button>` : '<span class="hint">历史卡密不可复制</span>';
-      const typeLabel = card.type === 'gold' ? `金手指卡（${card.days === undefined ? 360 : card.days}天 + 5次暗盘）` : (GIFT_CARD_LABELS[card.type] || '已停用卡种');
+      const typeLabel = card.type === 'gold' ? `金手指卡（${card.days === undefined ? 360 : card.days}天 + 5次暗盘）` : (GIFT_CARD_LABELS[card.type] || card.label || '历史卡种');
       const label = code || typeLabel;
       return `<tr><td style="font-family:monospace">${esc(code || '—')}</td><td>${esc(typeLabel)}</td><td>${card.status === 'redeemed' ? '已兑换' : '未兑换'}</td><td>${esc(card.redeemedBy || '—')}</td><td>${fmtDate(card.createdAt)}</td><td>${card.redeemedAt ? fmtDate(card.redeemedAt) : '—'}</td><td>${copyButton}<button class="btn-sm del" onclick='deleteGiftCard(${JSON.stringify(card.id)},${JSON.stringify(label)})'>删除</button></td></tr>`;
     }).join('');
     document.getElementById('content').innerHTML = `
       <div class="card" style="margin-bottom:20px"><h3>生成礼品卡</h3>
-        <div class="hint">服务包有效期内全功能开放、暗盘不限次、免激励广告；暗盘次卡仅增加查询次数，不包含收费课程或免广告。</div>
+        <div class="hint">服务包有效期内全功能开放、暗盘不限次、免激励广告；直播课卡仅开通所有老师直播课权益。</div>
         <div class="toolbar" style="display:flex;flex-wrap:wrap;gap:16px;margin-top:16px">
-          <label>类型 <select id="giftType">${Object.entries(GIFT_CARD_LABELS).filter(([value])=>value!=='gold').map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select></label>
+          <label>类型 <select id="giftType">${Object.entries(GIFT_CARD_LABELS).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select></label>
           <label>生成数量 <input id="giftCount" type="number" min="1" max="10" value="10" style="width:80px" /></label>
           <button class="btn-primary" id="giftGenerate" onclick="generateGiftCards()">生成卡密</button>
         </div>
