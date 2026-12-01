@@ -2041,8 +2041,8 @@ async function renderSettings() {
         </div>
         <div class="field">
           <label>普通查询数据源密码</label>
-          <input id="settingDarkFundClosePassword" type="password" value="" placeholder="${settings.darkFundClosePasswordConfigured ? '已配置，留空保持不变' : '请输入登录密码'}" autocomplete="new-password" />
-          <div class="hint">${settings.darkFundClosePasswordConfigured ? '密码已配置且不会回显；留空保存不会清除原密码。' : '尚未配置密码，普通查询暂时不可用。'}</div>
+          <div style="display:flex;gap:8px"><input id="settingDarkFundClosePassword" oninput="delete this.dataset.savedReveal" style="flex:1;min-width:0" type="password" value="" placeholder="${settings.darkFundClosePasswordConfigured ? '已配置，留空保持不变' : '请输入登录密码'}" autocomplete="new-password" /><button type="button" class="btn-sm" id="settingFundflowPasswordToggle" onclick="toggleFundflowPassword(this)" aria-pressed="false">显示密码</button></div>
+          <div class="hint">${settings.darkFundClosePasswordConfigured ? '密码已配置；点击显示密码可查看，留空保存保留原密码。' : '尚未配置密码，普通查询暂时不可用。'}</div>
           <div class="switch-cell" style="margin-top:12px"><label class="switch" title="fundflow 源站登录状态"><input id="settingFundflowSession" type="checkbox" onchange="setSourceSessionSwitch(this, 'fundflow', '已登录', '已登出')" ${sourceSessions.fundflow.loggedIn ? 'checked' : ''} ${sourceSessions.fundflow.configured ? '' : 'disabled'} /><span class="switch-slider"></span></label><span>${sourceSessions.fundflow.loggedIn ? '已登录' : '已登出'}</span></div>
         </div>
         <div class="field">
@@ -2386,6 +2386,33 @@ function setReviewMode(input) {
   });
 }
 
+async function toggleFundflowPassword(button) {
+  const field = document.getElementById('settingDarkFundClosePassword');
+  if (field.type === 'text') {
+    field.type = 'password';
+    button.textContent = '显示密码';
+    button.setAttribute('aria-pressed', 'false');
+    return;
+  }
+  button.disabled = true;
+  try {
+    if (!field.value) {
+      const result = await api('/api/admin/settings/fundflow-password', { method: 'POST', cache: 'no-store', body: '{}' });
+      if (document.getElementById('settingDarkFundClosePassword') !== field) return;
+      if (!field.value) {
+        if (!result.password) return showAdminToast('尚未配置 Fundflow 密码', 'error');
+        field.value = result.password;
+        field.dataset.savedReveal = '1';
+      }
+    }
+    field.type = 'text';
+    button.textContent = '隐藏密码';
+    button.setAttribute('aria-pressed', 'true');
+  } catch (error) {
+    showAdminToast(error.message || '读取密码失败', 'error');
+  } finally { button.disabled = false; }
+}
+
 function saveSettings() {
   if (_settingsSaving) return;
   const body = {
@@ -2397,7 +2424,7 @@ function saveSettings() {
     ...feishuChangesBody(),
     darkFundCloseApiUrl: document.getElementById('settingDarkFundCloseApiUrl').value.trim(),
     darkFundCloseUsername: document.getElementById('settingDarkFundCloseUsername').value.trim(),
-    darkFundClosePassword: document.getElementById('settingDarkFundClosePassword').value,
+    darkFundClosePassword: document.getElementById('settingDarkFundClosePassword').dataset.savedReveal ? '' : document.getElementById('settingDarkFundClosePassword').value,
     goldFingerSourceUsername: document.getElementById('settingGoldFingerSourceUsername').value.trim(),
     goldFingerSourcePassword: document.getElementById('settingGoldFingerSourcePassword').value,
     liveCourseSourceUsername: document.getElementById('settingLiveCourseSourceUsername').value.trim(),

@@ -104,6 +104,7 @@ function setup() {
     '../user-password': require('../src/user-password'),
     '../payment-orders': require('../src/payment-orders'),
     '../secret-store': require('../src/secret-store'),
+    '../feishu-webhooks': require('../src/feishu-webhooks'),
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/routes/admin.js'), 'utf8'), {
     module: mod,
@@ -684,14 +685,14 @@ test('功能设置分别保存和保留钉钉、飞书地址，公开及后台�
   assert.equal(saved.replayDingTalkConfigured,true);
   assert.equal(saved.replayFeishuConfigured,true);
   assert.equal(data.settings.replayRobotToken,'test_ding_credential');
-  assert.equal(data.settings.replayFeishuToken,'test-feishu-credential');
+  assert.deepEqual(Array.from(data.settings.replayFeishuTokens),['test-feishu-credential']);
   await call('PUT',endpoint,{...form,replayDingTalkWebhookToken:'',replayFeishuWebhookToken:''});
   assert.equal(data.settings.replayRobotToken,'test_ding_credential');
-  assert.equal(data.settings.replayFeishuToken,'test-feishu-credential');
+  assert.deepEqual(Array.from(data.settings.replayFeishuTokens),['test-feishu-credential']);
   await assert.rejects(call('PUT',endpoint,{...form,replayDingTalkWebhookToken:'https://example.com/robot/send?access_token=invalid'}),{status:400});
   await assert.rejects(call('PUT',endpoint,{...form,replayFeishuWebhookToken:'https://example.com/bot/v2/hook/invalid'}),{status:400});
   assert.equal(data.settings.replayRobotToken,'test_ding_credential');
-  assert.equal(data.settings.replayFeishuToken,'test-feishu-credential');
+  assert.deepEqual(Array.from(data.settings.replayFeishuTokens),['test-feishu-credential']);
   for (const value of [saved, await call('GET',endpoint),require('../src/util').pubSettings(data)]) {
     const json=JSON.stringify(value);
     assert.doesNotMatch(json,/test_ding_credential/);
@@ -720,4 +721,45 @@ test('管理员回填夸克才进入推送队列，原链接再次保存不会�
   assert.equal(data.replayDingTalkDeliveries.live.state,'sent');
   assert.equal(data.replayFeishuDeliveries.live.state,'sent');
   assert.equal((await call('POST','/api/admin/live-replay/live/send-robot')).state,'sent');
+});
+
+
+test('only authenticated admins can reveal the effective Fundflow password without altering encrypted storage', async () => {
+  const {data,call}=setup();
+  const {encryptSecret}=require('../src/secret-store');
+  data.settings={darkFundClosePassword:encryptSecret('saved-test-password','darkFundClosePassword')};
+  const stored=data.settings.darkFundClosePassword;
+  await assert.rejects(call('POST','/api/admin/settings/fundflow-password',{},''),{status:401});
+  const result=await call('POST','/api/admin/settings/fundflow-password');
+  assert.equal(result.password,'saved-test-password');
+  assert.equal(data.settings.darkFundClosePassword,stored);
+  const settings=await call('GET','/api/admin/settings');
+  assert.equal(settings.darkFundClosePassword,undefined);
+  assert.doesNotMatch(JSON.stringify(settings),/saved-test-password/);
+  const old=process.env.DARK_FUND_CLOSE_PASSWORD;
+  try {
+    process.env.DARK_FUND_CLOSE_PASSWORD='env-test-password';
+    data.settings.darkFundClosePassword='';
+    assert.equal((await call('POST','/api/admin/settings/fundflow-password')).password,'env-test-password');
+    delete process.env.DARK_FUND_CLOSE_PASSWORD;
+    assert.equal((await call('POST','/api/admin/settings/fundflow-password')).password,'');
+  } finally {
+    if(old===undefined)delete process.env.DARK_FUND_CLOSE_PASSWORD;else process.env.DARK_FUND_CLOSE_PASSWORD=old;
+  }
+});
+
+test('Fundflow password button reveals saved values and toggles masking without re-reading', async () => {
+  const html=fs.readFileSync(path.join(__dirname,'../public/admin/index.html'),'utf8');
+  const source=html.match(/async function toggleFundflowPassword\(button\) \{[\s\S]*?\n\}/)[0];
+  const field={value:'',type:'password',dataset:{}};
+  const button={setAttribute(){}};let calls=0;
+  const context={document:{getElementById:()=>field},api:async()=>{calls++;return {password:'test-password'};},showAdminToast(){}};
+  vm.runInNewContext(source,context);
+  await context.toggleFundflowPassword(button);
+  assert.equal(field.type,'text');assert.equal(field.value,'test-password');assert.equal(field.dataset.savedReveal,'1');
+  await context.toggleFundflowPassword(button);
+  assert.equal(field.type,'password');assert.equal(calls,1);
+  field.value='new-password';delete field.dataset.savedReveal;
+  await context.toggleFundflowPassword(button);
+  assert.equal(field.value,'new-password');assert.equal(calls,1);
 });

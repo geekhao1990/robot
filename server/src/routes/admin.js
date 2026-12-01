@@ -146,6 +146,13 @@ module.exports = function register(router, HttpError) {
     };
   });
 
+  router.post('/api/admin/settings/fundflow-password', (ctx) => {
+    requireAuth(ctx);
+    const stored = db.get().settings?.darkFundClosePassword;
+    const password = String(decryptSecret(stored, 'darkFundClosePassword') || process.env.DARK_FUND_CLOSE_PASSWORD || '');
+    return { password };
+  });
+
   function applyReviewMode(data, enabled) {
     const previousReviewMode = data.settings?.reviewModeEnabled === true;
     if (previousReviewMode !== enabled) {
