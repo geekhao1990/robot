@@ -100,7 +100,8 @@
         <view class="watchlist-card-body">
           <view class="watchlist-funds">
             <view class="watchlist-main">主力 <text class="{{item.main > 0 ? 'watch-positive' : (item.main < 0 ? 'watch-negative' : '')}}">{{item.mainText}}</text></view>
-            <view class="watchlist-breakdown"><text>明盘 <text class="{{item.listed > 0 ? 'watch-positive' : (item.listed < 0 ? 'watch-negative' : '')}}">{{item.listedText}}</text></text><text>暗盘 <text class="{{item.grey > 0 ? 'watch-positive' : (item.grey < 0 ? 'watch-negative' : '')}}">{{item.greyText}}</text></text><text wx:if="{{item.gsLabel}}">GS {{item.gsDate}}<text class="watchlist-signal {{item.gsClass}}">{{item.gsLabel}}</text></text></view>
+            <view class="watchlist-breakdown"><text>明盘 <text class="{{item.listed > 0 ? 'watch-positive' : (item.listed < 0 ? 'watch-negative' : '')}}">{{item.listedText}}</text></text><text>暗盘 <text class="{{item.grey > 0 ? 'watch-positive' : (item.grey < 0 ? 'watch-negative' : '')}}">{{item.greyText}}</text></text></view>
+            <view wx:if="{{item.gsLabel}}" class="watchlist-signal-row"><text>GS {{item.gsDate}}</text><text class="watchlist-signal {{item.gsClass}}">{{item.gsLabel}}</text></view>
           </view>
           <image class="watchlist-refresh {{watchlistRefreshingCode === item.stockCode ? 'refreshing' : ''}}" src="/images/watchlist-refresh.svg" mode="aspectFit" role="button" aria-disabled="{{!!watchlistRefreshingCode}}" data-code="{{item.stockCode}}" catchtap="refreshWatchedStock" aria-label="刷新{{item.stockName}}" />
         </view>

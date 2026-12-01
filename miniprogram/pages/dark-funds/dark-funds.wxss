@@ -135,8 +135,9 @@
 .watchlist-funds { min-width: 0; flex: 1; }
 .watchlist-main { display: flex; align-items: baseline; gap: 6px; font-size: 14px; line-height: 1.15; }
 .watchlist-main text { font-family: "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif; font-weight: 300; font-size: 34px; letter-spacing: -1px; }
-.watchlist-breakdown { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 14px; margin: 3px 22px 0 0; line-height: 20px; font-size: 14px; }
+.watchlist-breakdown { display: flex; flex-wrap: nowrap; align-items: center; gap: 3px 14px; margin: 3px 22px 0 0; line-height: 20px; font-size: 14px; }
 .watchlist-breakdown > text { white-space: nowrap; }
+.watchlist-signal-row { display: flex; align-items: center; margin: 3px 22px 0 0; line-height: 20px; font-size: 14px; white-space: nowrap; }
 .watchlist-breakdown .watch-positive, .watchlist-breakdown .watch-negative { font-weight: 600; }
 .watch-positive { color: #bf2014; }
 .watch-negative { color: #228000; }
@@ -150,7 +151,7 @@
 @media (min-width: 760px) { .watchlist-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 480px) {
   .watchlist-card { padding: 16px; border-radius: 18px; }
-  .watchlist-code, .watchlist-time, .watchlist-breakdown { font-size: 12px; }
+  .watchlist-code, .watchlist-time, .watchlist-breakdown, .watchlist-signal-row { font-size: 12px; }
   .watchlist-breakdown { gap: 3px 8px; }
 }
 .history-pagination { display: flex; align-items: center; justify-content: space-between; min-height: 104rpx; padding: 0 20rpx; color: #666; }
