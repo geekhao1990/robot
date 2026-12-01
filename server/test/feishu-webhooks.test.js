@@ -54,3 +54,38 @@ test('gold poster forwards to every Feishu target despite failures and keeps leg
   const disabled=await sendPosterToChannel({channel:'feishu',settings:{replayFeishuTokens:[]},poster,request});
   assert.equal(disabled.state,'disabled');
 });
+
+test('incremental Feishu changes preserve existing and concurrent additions, and delete only selected rows', () => {
+  const {feishuTargetRows,prepareFeishuChanges,applyFeishuChanges}=require('../src/feishu-webhooks');
+  const settings={replayFeishuToken:'old'};
+  const rows=feishuTargetRows(settings);
+  assert.equal(rows.length,1);
+  assert.doesNotMatch(JSON.stringify(rows),/old|\/hook\//);
+  const add=prepareFeishuChanges({replayFeishuWebhookAdd:[url('new'),url('new')],replayFeishuWebhookRemove:[]},parser);
+  assert.deepEqual(applyFeishuChanges(settings,add),['old','new']);
+  assert.deepEqual(applyFeishuChanges({replayFeishuTokens:['old','concurrent']},add),['old','concurrent','new']);
+  const remove=prepareFeishuChanges({replayFeishuWebhookAdd:[],replayFeishuWebhookRemove:[rows[0].id]},parser);
+  assert.deepEqual(applyFeishuChanges({replayFeishuTokens:['old','new']},remove),['new']);
+  assert.deepEqual(applyFeishuChanges(settings,prepareFeishuChanges({},parser)),['old']);
+  assert.throws(()=>prepareFeishuChanges({replayFeishuWebhookAdd:['https://example.com']},parser));
+  assert.throws(()=>prepareFeishuChanges({replayFeishuWebhookRemove:['bad-id']},parser));
+});
+
+test('admin plus button adds one input without replacing saved rows and sends incremental changes', () => {
+  const fs=require('fs'),vm=require('vm');
+  const html=fs.readFileSync(require.resolve('../public/admin/index.html'),'utf8');
+  const script=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].find(m=>m[1].includes('function saveSettings()'))[1];
+  let inserted='',focused=false,removed=false;
+  const list={insertAdjacentHTML(position,html){assert.equal(position,'beforeend');inserted=html;},lastElementChild:{querySelector(){return {focus(){focused=true;}};}}};
+  const nodes={adminLoginButton:{},settingReplayFeishuRows:list};
+  const ctx=vm.createContext({localStorage:{getItem:()=>''},document:{getElementById:id=>nodes[id],querySelectorAll:()=>[{value:'  '+url('new')+'  '},{value:''}]},setTimeout,clearTimeout});
+  vm.runInContext(script,ctx);
+  vm.runInContext('addFeishuRow()',ctx);
+  assert.match(inserted,/feishu-new-webhook/);assert.equal(focused,true);
+  ctx.button={closest:()=>({dataset:{id:'a'.repeat(64)},remove(){removed=true;}})};
+  vm.runInContext('removeFeishuRow(button)',ctx);
+  assert.equal(removed,true);
+  const body=JSON.parse(JSON.stringify(vm.runInContext('feishuChangesBody()',ctx)));
+  assert.deepEqual(body,{replayFeishuWebhookAdd:[url('new')],replayFeishuWebhookRemove:['a'.repeat(64)]});
+  assert.doesNotMatch(html,/填写后替换整个列表/);
+});

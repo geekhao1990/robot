@@ -1957,12 +1957,40 @@ function deleteCategory(name) {
     .then(renderCategories).catch((error) => alert(error.message));
 }
 
+let _feishuRemoved = new Set();
+let _settingsSaving = false;
+function feishuRowHtml(item) {
+  return '<div class="feishu-webhook-row" data-id="' + esc(item.id || '') + '" style="display:flex;gap:8px;margin-bottom:8px">' +
+    (item.id ? '<input readonly value="' + esc(item.label) + '" aria-label="已保存的飞书机器人" style="flex:1;min-width:0" />' :
+    '<input type="password" class="feishu-new-webhook" autocomplete="new-password" placeholder="粘贴新机器人的完整 Webhook 地址" aria-label="新飞书 Webhook" style="flex:1;min-width:0" />') +
+    '<button type="button" class="btn-sm del" onclick="removeFeishuRow(this)">删除</button></div>';
+}
+function addFeishuRow() {
+  if (_settingsSaving) return;
+  const list = document.getElementById('settingReplayFeishuRows');
+  list.insertAdjacentHTML('beforeend', feishuRowHtml({}));
+  list.lastElementChild.querySelector('input').focus();
+}
+function removeFeishuRow(button) {
+  if (_settingsSaving) return;
+  const row = button.closest('.feishu-webhook-row');
+  if (row.dataset.id) _feishuRemoved.add(row.dataset.id);
+  row.remove();
+}
+function feishuChangesBody() {
+  return {
+    replayFeishuWebhookAdd: Array.from(document.querySelectorAll('#settingReplayFeishuRows .feishu-new-webhook')).map(input => input.value.trim()).filter(Boolean),
+    replayFeishuWebhookRemove: Array.from(_feishuRemoved),
+  };
+}
+
 // 功能设置
 async function renderSettings() {
   return loadAdminView('settings', async read => {
     await Promise.all(switchWrites);
     return Promise.all([read('/api/admin/settings'), read('/api/admin/notes'), read('/api/admin/dark-fund-ranking'), read('/api/admin/source-sessions/status')]);
   }, ([settings, notes, rankingData, sourceSessions]) => {
+    _feishuRemoved = new Set();
     const ranking = rankingData && rankingData.ranking;
     const rankingSync = rankingData && rankingData.sync || {};
     const rankingSyncState = rankingSync.state || {};
@@ -1995,9 +2023,12 @@ async function renderSettings() {
           <input id="settingReplayDingTalk" type="password" autocomplete="new-password" placeholder="${settings.replayDingTalkConfigured ? '已配置，留空保留' : '粘贴钉钉群机器人的完整 Webhook 地址'}" />
         </div>
         <div class="field">
-          <label for="settingReplayFeishu">飞书机器人 Webhook 列表（直播课 / 金手指）</label>
-          <textarea id="settingReplayFeishu" rows="4" autocomplete="off" spellcheck="false" placeholder="${settings.replayFeishuConfigured ? `已配置 ${settings.replayFeishuCount || 1} 个，留空保留` : '每行填写一个完整 Webhook 地址，也支持 JSON 数组'}"></textarea>
-          <div class="hint">填写后替换整个列表；增加机器人时请包含原有地址。留空保留，输入 [] 清空。重复地址只发送一次。</div>
+          <label>飞书机器人（直播课 / 金手指）</label>
+          <fieldset id="settingReplayFeishuEditor" style="border:0;padding:0;margin:0" ${_settingsSaving ? 'disabled' : ''}>
+            <div id="settingReplayFeishuRows">${(settings.replayFeishuTargets || []).map(feishuRowHtml).join('')}</div>
+            <button type="button" class="btn-sm" onclick="addFeishuRow()" aria-label="增加飞书机器人">＋ 增加机器人</button>
+          </fieldset>
+          <div class="hint">点击＋增加一行，填写新地址后保存；原有机器人自动保留。删除一行后保存才会移除。</div>
         </div>
         <div class="field">
           <label>普通查询数据源网址</label>
@@ -2356,13 +2387,14 @@ function setReviewMode(input) {
 }
 
 function saveSettings() {
+  if (_settingsSaving) return;
   const body = {
     featuredNoteId: document.getElementById('settingFeatured').value,
     rewardedAdEnabled: true,
     liveCoursesAllFreeEnabled: document.getElementById('settingLiveCoursesAllFreeEnabled').checked,
     liveCoursesAllFreeUntil: document.getElementById('settingLiveCoursesAllFreeUntil').value,
     replayDingTalkWebhookToken: document.getElementById('settingReplayDingTalk').value.trim(),
-    replayFeishuWebhookTokens: document.getElementById('settingReplayFeishu').value.trim(),
+    ...feishuChangesBody(),
     darkFundCloseApiUrl: document.getElementById('settingDarkFundCloseApiUrl').value.trim(),
     darkFundCloseUsername: document.getElementById('settingDarkFundCloseUsername').value.trim(),
     darkFundClosePassword: document.getElementById('settingDarkFundClosePassword').value,
@@ -2386,6 +2418,9 @@ function saveSettings() {
     messageCenterBottomAdUnitId: document.getElementById('settingMessageCenterBottomAdUnitId').value.trim(),
     hotSearch: Array.from(new Set(document.getElementById('settingHotSearch').value.split(/[\n,，]/).map((item) => item.trim()).filter(Boolean))),
   };
+  _settingsSaving = true;
+  const feishuEditor = document.getElementById('settingReplayFeishuEditor');
+  feishuEditor.disabled = true;
   api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) })
     .then(saved => {
       const dingTalkField = document.getElementById('settingReplayDingTalk');
@@ -2393,16 +2428,19 @@ function saveSettings() {
         dingTalkField.value = '';
         dingTalkField.placeholder = '已配置，留空保留';
       }
-      const feishuField = document.getElementById('settingReplayFeishu');
-      if (feishuField && feishuField.value.trim() === body.replayFeishuWebhookTokens) {
-        feishuField.value = '';
-        feishuField.placeholder = saved.replayFeishuConfigured ? `已配置 ${saved.replayFeishuCount} 个，留空保留` : '每行填写一个完整 Webhook 地址，也支持 JSON 数组';
+      if (document.getElementById('settingReplayFeishuEditor') === feishuEditor) {
+        document.getElementById('settingReplayFeishuRows').innerHTML = (saved.replayFeishuTargets || []).map(feishuRowHtml).join('');
+        _feishuRemoved.clear();
       }
       showAdminToast('设置已保存');
     })
     .catch((error) => {
       alert(error.message || '保存失败，请稍后重试');
       showAdminToast(error.message || '保存失败，请稍后重试', 'error');
+    }).finally(() => {
+      _settingsSaving = false;
+      const editor = document.getElementById('settingReplayFeishuEditor');
+      if (editor) editor.disabled = false;
     });
 }
 

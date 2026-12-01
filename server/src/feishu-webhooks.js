@@ -1,3 +1,21 @@
+const crypto = require('crypto');
+const feishuTargetId = token => crypto.createHash('sha256').update(token).digest('hex');
+function feishuTargetRows(settings) {
+  return feishuTokens(settings).map((token, index) => ({ id: feishuTargetId(token), label: '已配置机器人 ' + (index + 1) }));
+}
+function prepareFeishuChanges(body, parseToken) {
+  const add = body.replayFeishuWebhookAdd || [];
+  const remove = body.replayFeishuWebhookRemove || [];
+  if (!Array.isArray(add) || !Array.isArray(remove) || remove.some(id => typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id))) {
+    throw new Error('飞书机器人配置格式不正确');
+  }
+  return { add: parseFeishuWebhooks(add, parseToken), remove };
+}
+function applyFeishuChanges(settings, changes) {
+  const remove = new Set(changes.remove);
+  return [...new Set([...feishuTokens(settings).filter(token => !remove.has(feishuTargetId(token))), ...changes.add])];
+}
+
 function feishuTokens(settings = {}) {
   const values = Array.isArray(settings.replayFeishuTokens)
     ? settings.replayFeishuTokens : [settings.replayFeishuToken];
@@ -32,4 +50,4 @@ async function sendFeishuTargets(tokens, send) {
   };
 }
 
-module.exports = { feishuTokens, parseFeishuWebhooks, sendFeishuTargets };
+module.exports = { feishuTargetRows, prepareFeishuChanges, applyFeishuChanges, feishuTokens, parseFeishuWebhooks, sendFeishuTargets };

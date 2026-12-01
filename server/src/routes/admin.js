@@ -8,7 +8,7 @@ const { normalizeResourceLinks } = require('../resource-links');
 const crypto = require('crypto');
 const goldFingerSync = require('../gold-finger-sync');
 const goldShare = require('../gold-share');
-const { feishuTokens, parseFeishuWebhooks } = require('../feishu-webhooks');
+const { feishuTokens, parseFeishuWebhooks, feishuTargetRows, prepareFeishuChanges, applyFeishuChanges } = require('../feishu-webhooks');
 const liveTableSync = require('../live-table-sync');
 const liveReplay = require('../live-replay');
 const darkFundClose = require('../dark-fund-close');
@@ -123,6 +123,7 @@ module.exports = function register(router, HttpError) {
       replayDingTalkConfigured: !!settings.replayRobotToken,
       replayFeishuConfigured: feishuTokens(settings).length > 0,
       replayFeishuCount: feishuTokens(settings).length,
+      replayFeishuTargets: feishuTargetRows(settings),
       replayRobotConfigured: !!settings.replayRobotToken || feishuTokens(settings).length > 0,
       featuredNoteId: settings.featuredNoteId || '',
       darkFundCloseApiUrl: String(settings.darkFundCloseApiUrl || process.env.DARK_FUND_CLOSE_API_URL || 'https://fundflow.shiluan.space').trim(),
@@ -264,8 +265,13 @@ module.exports = function register(router, HttpError) {
       catch (e) { throw new HttpError(400, e.message); }
     }
     let replayFeishuTokens;
+    let feishuChanges;
+    if (b.replayFeishuWebhookAdd !== undefined || b.replayFeishuWebhookRemove !== undefined) {
+      try { feishuChanges = prepareFeishuChanges(b, liveReplay.robot.feishuTokenFromWebhook); }
+      catch (e) { throw new HttpError(400, e.message); }
+    }
     const feishuInput = b.replayFeishuWebhookTokens ?? b.replayFeishuWebhookToken;
-    if (feishuInput !== undefined && feishuInput !== '') {
+    if (!feishuChanges && feishuInput !== undefined && feishuInput !== '') {
       try { replayFeishuTokens = parseFeishuWebhooks(feishuInput, liveReplay.robot.feishuTokenFromWebhook); }
       catch (e) { throw new HttpError(400, e.message); }
     }
@@ -353,7 +359,7 @@ module.exports = function register(router, HttpError) {
       ...adUnits,
       featuredNoteId: b.featuredNoteId,
       replayRobotToken: replayRobotToken || d.settings?.replayRobotToken || '',
-      replayFeishuTokens: replayFeishuTokens ?? feishuTokens(d.settings),
+      replayFeishuTokens: feishuChanges ? applyFeishuChanges(d.settings, feishuChanges) : replayFeishuTokens ?? feishuTokens(d.settings),
       replayFeishuToken: '',
       darkFundCloseApiUrl,
       darkFundCloseUsername,
