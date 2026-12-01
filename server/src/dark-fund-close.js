@@ -321,7 +321,12 @@ function mergeCookies(jar, headers) {
   readSetCookies(headers).forEach((line) => {
     const pair = String(line).split(';', 1)[0];
     const splitAt = pair.indexOf('=');
-    if (splitAt > 0) jar.set(pair.slice(0, splitAt).trim(), pair.slice(splitAt + 1).trim());
+    if (splitAt > 0) {
+      const name = pair.slice(0, splitAt).trim();
+      const value = pair.slice(splitAt + 1).trim();
+      if (!value || /;\s*Max-Age\s*=\s*0(?:;|$)/i.test(line)) jar.delete(name);
+      else jar.set(name, value);
+    }
   });
 }
 
@@ -353,47 +358,83 @@ function rateLimitedError(response) {
   });
 }
 
-async function loginCloseService(config = closeConfig()) {
+async function closeLoginPage(url, cookies, options, request, base) {
+  let target = new URL(url);
+  let init = { ...options };
+  for (let hop = 0; hop < 6; hop += 1) {
+    if (target.origin !== new URL(base).origin || target.username || target.password) {
+      throw Object.assign(new Error('普通查询登录跳转到其他站点，已停止发送凭据'), { status: 502 });
+    }
+    const response = await request(target.href, {
+      ...init, redirect: 'manual',
+      headers: { ...init.headers, Cookie: cookieHeader(cookies) },
+    });
+    mergeCookies(cookies, response.headers);
+    if (response.status === 429) throw rateLimitedError(response);
+    const location = response.headers.get('location');
+    if (![301, 302, 303, 307, 308].includes(response.status) || !location) return response;
+    await response.body?.cancel();
+    target = new URL(location, target);
+    if ([301, 302, 303].includes(response.status)) {
+      init = { method: 'GET', headers: { Accept: 'text/html' } };
+    }
+  }
+  throw Object.assign(new Error('普通查询登录跳转次数过多'), { status: 502 });
+}
+
+function closeLoginFailure(html, config, stage, status) {
+  const text = String(html || '');
+  const match = text.match(/<(?:div|p|li|span)\b[^>]*(?:class=["'][^"']*(?:alert|error|flash)[^"']*["']|role=["']alert["'])[^>]*>([\s\S]*?)<\/(?:div|p|li|span)>/i);
+  let detail = match ? match[1].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : '';
+  for (const secret of [config.username, config.password]) {
+    if (secret) detail = detail.split(secret).join('[已隐藏]');
+  }
+  detail = detail.slice(0, 160);
+  return Object.assign(new Error(`普通查询源站登录失败（${stage}，HTTP ${status}）${detail ? '：' + detail : '：未建立有效登录会话'}`), {
+    status: 502, upstreamStatus: status,
+  });
+}
+
+function isCloseLoginHtml(html) {
+  return /<form\b[^>]*action\s*=\s*["']\/login(?:[?][^"']*)?["']/i.test(html)
+    || /<title>\s*登录\s*-/i.test(html);
+}
+
+async function loginCloseService(config = closeConfig(), request = requestWithTimeout) {
   const { base, username, password } = config;
   if (!username || !password) {
     throw Object.assign(new Error('普通查询数据账号尚未配置'), { status: 503 });
   }
   const cookies = new Map();
-  const loginPage = await requestWithTimeout(`${base}/`, { headers: { Accept: 'text/html' } });
-  if (loginPage.status === 429) throw rateLimitedError(loginPage);
-  mergeCookies(cookies, loginPage.headers);
+  const loginPage = await closeLoginPage(`${base}/login`, cookies, { headers: { Accept: 'text/html' } }, request, base);
   const loginHtml = await loginPage.text();
   const loginCsrf = csrfFromHtml(loginHtml);
-  if (!loginPage.ok || !loginCsrf) throw Object.assign(new Error('普通查询数据登录页不可用'), { status: 502 });
+  if (!loginPage.ok || !loginCsrf) throw closeLoginFailure(loginHtml, config, '读取登录页', loginPage.status);
   const body = new URLSearchParams({ username, password, csrf_token: loginCsrf });
-  const loginResponse = await requestWithTimeout(`${base}/login`, {
+  let appPage = await closeLoginPage(`${base}/login`, cookies, {
     method: 'POST',
-    redirect: 'manual',
     headers: {
       Accept: 'text/html,application/xhtml+xml',
       'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+      Origin: new URL(base).origin,
+      Referer: `${base}/login`,
       'X-CSRF-Token': loginCsrf,
-      Cookie: cookieHeader(cookies),
     },
     body: body.toString(),
-  });
-  if (loginResponse.status === 429) throw rateLimitedError(loginResponse);
-  mergeCookies(cookies, loginResponse.headers);
-  if (![200, 302, 303].includes(loginResponse.status)) {
-    throw Object.assign(new Error(`普通查询数据登录失败（${loginResponse.status}）`), { status: 502 });
+  }, request, base);
+  let appHtml = await appPage.text();
+  if (!appPage.ok || isCloseLoginHtml(appHtml)) throw closeLoginFailure(appHtml, config, '提交登录', appPage.status);
+  let csrf = csrfFromHtml(appHtml);
+  if (!csrf) {
+    appPage = await closeLoginPage(`${base}/`, cookies, { headers: { Accept: 'text/html' } }, request, base);
+    appHtml = await appPage.text();
+    csrf = csrfFromHtml(appHtml);
   }
-  const appPage = await requestWithTimeout(`${base}/`, {
-    headers: { Accept: 'text/html', Cookie: cookieHeader(cookies) },
-  });
-  mergeCookies(cookies, appPage.headers);
-  const appHtml = await appPage.text();
-  const csrf = csrfFromHtml(appHtml);
-  if (!appPage.ok || !csrf || /<title>\s*登录\s*-/i.test(appHtml)) {
-    throw Object.assign(new Error('普通查询源站登录未通过校验'), { status: 502 });
-  }
+  if (!appPage.ok || !csrf || isCloseLoginHtml(appHtml)) throw closeLoginFailure(appHtml, config, '验证登录会话', appPage.status);
   closeLoginBlockedUntil = 0;
   return { base, cookies, csrf, createdAt: Date.now(), configKey: config.key };
 }
+
 
 async function getCloseSession(force = false) {
   assertFundflowSourceEnabled();
@@ -504,5 +545,6 @@ module.exports = {
   searchCloseStock,
   closeSessionStatus,
   loginCloseSession,
+  loginCloseService,
   logoutCloseSession,
 };
