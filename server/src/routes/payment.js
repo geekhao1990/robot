@@ -310,9 +310,7 @@ module.exports = function register(router, HttpError) {
     const user = currentUser(ctx);
     const useService = serviceActiveAt(user);
     const useGoldDaily = benefitType === 'gold_daily' && !useService;
-    if (useGoldDaily && !(Number(user.goldExpire) > Date.now())) {
-      throw new HttpError(403, '金手指权益已到期');
-    }
+    // Legacy /orders/gold is the daily free entry for every signed-in user.
     const stockCode = String((ctx.body || {}).stockCode || '').trim();
     const queryMode = forcedQueryMode || String((ctx.body || {}).query_mode || 'intraday').trim().toLowerCase();
     // 查询通道只由用户点击的查询类型决定。普通查询绝不允许落到 Windows 采集器。

@@ -314,13 +314,13 @@ test('trade date exposes real queue counts and wait estimates', async () => {
   assert.equal(result.queue.close.estimatedWaitSeconds, 4.5);
 });
 
-test('active gold membership grants one successful close query per Beijing day without consuming normal quota', async () => {
+test('signed-in users without gold membership get one successful free query per Beijing day without consuming normal quota', async () => {
   const closeResult = require('../src/dark-fund-close').normalizeCloseDarkFund(
     require('../src/dark-fund-close').SAMPLE_CLOSE_PAYLOAD,
     '600105',
   );
   const { data, call, closeFetchCount } = setup({ closeResult, isReusableCloseResult: () => true });
-  data.users[0].goldExpire = Date.now() + 360 * 86400000;
+  delete data.users[0].goldExpire;
   data.users[0].goldDarkFundLastUsedDate = '';
   const beforeQuota = data.users[0].darkFundRemaining;
 
@@ -365,15 +365,9 @@ test('close source errors return user-friendly messages without exposing upstrea
   }
 });
 
-test('gold daily close query rejects expired membership and failed upstream does not consume the daily benefit', async () => {
-  const expired = setup();
-  expired.data.users[0].goldExpire = Date.now() - 1;
-  await assert.rejects(expired.call('POST', '/api/dark-funds/orders/gold', {
-    stockCode: '600105', request_id: 'gold_daily_expired_001',
-  }), { status: 403 });
-
+test('failed upstream does not consume the daily free query even without gold membership', async () => {
   const failed = setup();
-  failed.data.users[0].goldExpire = Date.now() + 86400000;
+  failed.data.users[0].goldExpire = 1;
   failed.data.users[0].goldDarkFundLastUsedDate = '';
   await assert.rejects(failed.call('POST', '/api/dark-funds/orders/gold', {
     stockCode: '600105', request_id: 'gold_daily_failed_001',
@@ -675,4 +669,26 @@ test('a visible ranking snapshot can be saved and opened without charging for an
   assert.equal((await call('GET', '/api/dark-funds/watchlist/600105')).rankingDate, result.tradeDate);
   assert.equal(closeFetchCount(), 0);
   assert.equal(data.darkFundOrders.length, 0);
+});
+
+
+test('legacy free-query endpoint ignores expired gold rights but preserves authentication, idempotency and daily limit', async () => {
+  const source=require('../src/dark-fund-close');
+  const closeResult=source.normalizeCloseDarkFund(source.SAMPLE_CLOSE_PAYLOAD,'600105');
+  const {data,call,closeFetchCount}=setup({closeResult,isReusableCloseResult:()=>true});
+  Object.assign(data.users[0],{goldExpire:1,darkFundEnabled:false,darkFundRemaining:0});
+  const body={stockCode:'600105',request_id:'legacy_free_expired_01'};
+  await assert.rejects(call('POST','/api/dark-funds/orders/gold',body,''),{status:401});
+  const state=await call('GET','/api/dark-funds/trade-date');
+  assert.equal(state.goldDarkFundAvailable,true);
+  const results=await Promise.allSettled([call('POST','/api/dark-funds/orders/gold',body),call('POST','/api/dark-funds/orders/gold',{...body,request_id:'legacy_free_expired_02'})]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(results.find(r=>r.status==='rejected').reason.status,409);
+  assert.equal(data.darkFundOrders.length,1);
+  assert.equal(data.darkFundOrders[0].quotaSource,'gold_daily');
+  assert.equal(data.users[0].darkFundRemaining,0);
+  assert.equal(closeFetchCount(),1);
+  const again=await call('POST','/api/dark-funds/orders/gold',body);
+  assert.equal(again.duplicate,true);
+  assert.equal((await call('GET','/api/dark-funds/trade-date')).goldDarkFundAvailable,false);
 });
