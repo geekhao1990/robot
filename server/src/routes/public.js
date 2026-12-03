@@ -56,9 +56,7 @@ module.exports = function register(router, HttpError) {
   router.get('/api/feed', (ctx) => {
     const { tab = 'discover', page = 1, size = 10 } = ctx.query;
     const d = contentData();
-    if (tab === 'live' && reviewModeApplies(ctx, d)) {
-      return { list: [], hasMore: false, total: 0, filters: [] };
-    }
+    // Published courses remain visible in the live tab, including review mode.
     let reader = optionalReader(ctx, d);
     let list = d.notes.filter((note) => canViewNote(d, note, reader));
     const live = list.filter(isLiveCourse);

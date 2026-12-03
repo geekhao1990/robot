@@ -277,7 +277,7 @@ test('暗盘笔记只在订单本人首页置顶并排在金手指之后', async
   await assert.rejects(call('/api/notes/dark_DF001', {}, ''), { status: 404 });
 });
 
-test('过审模式隐藏直播课列表和全部筛选，关闭后使用现有课程记录和显示状态', async () => {
+test('过审模式直播课列表按课程发布状态展示，与详情保持一致', async () => {
   const { call, data } = setup();
   data.liveTableAnchors = ['老师甲'];
   data.notes.push(
@@ -289,7 +289,9 @@ test('过审模式隐藏直播课列表和全部筛选，关闭后使用现有�
   data.settings.reviewModeEnabled = true;
   for (const token of ['', 'Bearer u1']) {
     const feed = await call('/api/feed', {tab:'live', filter:'老师甲'}, token);
-    assert.deepEqual(JSON.parse(JSON.stringify(feed)), {list:[], hasMore:false, total:0, filters:[]});
+    assert.deepEqual(Array.from(feed.list,n=>n.id), ['lesson-on']);
+    assert.equal(feed.total,1);
+    assert.ok(feed.filters.some(f=>f.key==='老师甲'));
   }
   assert.equal((await call('/api/notes/lesson-on')).id, 'lesson-on');
   await assert.rejects(call('/api/notes/lesson-off'), {status:404});
