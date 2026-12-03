@@ -1,5 +1,7 @@
 const { randomInt } = require('node:crypto');
 const { latestTradingDate } = require('./trading-date');
+// Explicitly free replay: js模板使用, 2026-11-04 18:45.
+const FREE_REPLAY_IDS = new Set(['live_ef1caa16-16ac-46ab-b37a-6e6d07b6a45c']);
 function dateKey(now=Date.now()){return new Date(now+28800000).toISOString().slice(0,10);}
 function courseAccess(user,now=Date.now()){return !!user && (Number(user.serviceExpire)>now || user.courseAccessPermanent===true || Number(user.courseExpire)>now);}
 // 同步笔记的 liveDate/time 是课程发布日期，不使用上传回填或同步更新时间。
@@ -88,6 +90,7 @@ function setFreeTeacher(data,teacher,now=Date.now()){
 }
 function isFree(note,data,now=Date.now()){
   if(!require('./live-course').isLiveCourse(note))return note.free===true;
+  if(FREE_REPLAY_IDS.has(note.id))return true;
   if(allLiveCoursesFreeUntil(data,now))return true;
   const date=courseDate(note);
   if(!date)return false;

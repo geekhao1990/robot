@@ -67,12 +67,14 @@ test('服务器开关决定底部加号、已经展开的菜单和个人页入�
   assert.deepEqual(marketEntries(),['hot','rank']);
   config = {reviewModeEnabled:true, goldFingerEntryEnabled:true, tonghuaHotEnabled:false, calendarEnabled:true, darkFundRankingEnabled:false};
   bar.applySettings(await mod.exports.getAppSettings());
-  assert.equal(bar.data.list[2].spacer,true);
-  assert.notEqual(bar.data.list[2].plus,true);
-  assert.equal(bar.data.quickVisible,false);
+  assert.notEqual(bar.data.list[2].spacer,true);
+  assert.equal(bar.data.list[2].plus,true);
+  assert.equal(bar.data.quickVisible,true);
   bar.switchTab({currentTarget:{dataset:{index:2}}});
   assert.equal(bar.data.quickVisible,false);
-  assert.equal(bar.data.quickEntries.length,0);
+  bar.switchTab({currentTarget:{dataset:{index:2}}});
+  assert.equal(bar.data.quickVisible,true);
+  assert.deepEqual(bar.data.quickEntries.map(e=>e.id),['gift','service']);
   assert.deepEqual(marketEntries(),[]);
   config.reviewModeEnabled=false;
   config.goldFingerEntryEnabled=false;
@@ -107,7 +109,7 @@ test('底栏定时同步使打开的快捷菜单、个人页和更多功能一�
     for (const list of [bar.data.quickEntries, profile.data.functionEntries, links.data.entries]) {
       assert.equal(list.some(item=>item.id==='video'), !reviewModeEnabled);
     }
-    if (reviewModeEnabled) assert.equal(bar.data.quickVisible,false);
+    if (reviewModeEnabled) assert.equal(bar.data.quickVisible,true);
   }
   bar.stopBadgeRefresh();
 });

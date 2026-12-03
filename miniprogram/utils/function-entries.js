@@ -24,7 +24,7 @@ function profileEntries(settings = {}) {
   return [...entries, service, gift, entry('orders', '订单中心')];
 }
 function quickEntries(settings = {}) {
-  if (settings.reviewModeEnabled === true) return [];
+  if (settings.reviewModeEnabled === true) return [gift, service];
   return [dark, gold, video, gift, service];
 }
 module.exports = { profileEntries, quickEntries };

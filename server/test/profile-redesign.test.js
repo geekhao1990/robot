@@ -96,7 +96,7 @@ test('个人页每行六项，隐藏三个暂停板块，礼品卡及订单末�
   assert.match(read('pages/profile/profile.wxml'), /class="function-scroll" scroll-x/);
   assert.doesNotMatch(read('pages/profile/profile.wxml'), /bindtap="(?:goMessageCenter|openEnterpriseWechat)"|加企微领暗盘/);
   assert.deepEqual(entries.profileEntries({ reviewModeEnabled: true }).map(item => item.id), ['service', 'gift', 'orders']);
-  assert.deepEqual(entries.quickEntries({ reviewModeEnabled: true }), []);
+  assert.deepEqual(entries.quickEntries({ reviewModeEnabled: true }).map(item => item.id), ['gift', 'service']);
 });
 
 test('快捷入口中的礼品卡和联系客服在当前页弹窗，不跳转到个人页', () => {
@@ -107,7 +107,7 @@ test('快捷入口中的礼品卡和联系客服在当前页弹窗，不跳转�
   assert.deepEqual(list.slice(-2).map(item => item.id), ['gift', 'service']);
   assert.ok(list.every(item => item.id !== 'orders'));
   const restricted = entries.quickEntries({ reviewModeEnabled: true });
-  assert.deepEqual(restricted, []);
+  assert.deepEqual(restricted.map(item => item.id), ['gift', 'service']);
   const app = { globalData: {} };
   const routes = [];
   const tab = component({ getApp: () => app, wx: { switchTab: args => routes.push(args.url) } });

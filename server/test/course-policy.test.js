@@ -147,3 +147,12 @@ test('course expiry and free rotation survive persistent appState snapshot',()=>
  assert.equal(stored.users[0].courseExpire,now+day);assert.equal(stored.courseFreeRotation.teacher,'朱胜国');
  assert.equal(stored.courseFreeRotationHistory['2026-11-13'],'杨光松');
 });
+
+
+test('specified JS replay is permanently free without changing other courses',()=>{
+ const replay={...note('测试老师','2026-11-04'),id:'live_ef1caa16-16ac-46ab-b37a-6e6d07b6a45c',title:'【课程回放】js模板使用 2026-11-04 18:45',free:false};
+ const data={notes:[replay],courseFreeRotationHistory:{}};
+ assert.equal(policy.isFree(replay,data,now),true);
+ assert.equal(pubNote(replay,data).free,true);
+ assert.equal(policy.isFree({...replay,id:'another-course'},data,now),false);
+});
