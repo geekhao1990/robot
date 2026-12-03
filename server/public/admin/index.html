@@ -865,6 +865,7 @@ function editNote(id) {
       <div class="hint">均为选填；前台始终显示「点击领取」，领取弹窗只展示已填写的网盘。</div>
     </div>
     <div id="liveResourceField">
+      <div class="field"><label>课程说明 / 风险提示（可修改）</label><textarea id="f_course_disclaimer" maxlength="2000" rows="3">${esc(typeof n.riskDisclaimerText === 'string' ? n.riskDisclaimerText : '数据来自交易所和互联网公开数据，由本人整理发布，不构成投资建议')}</textarea><div class="hint">这段文字显示在课程正文末尾；可自行修改，清空后不显示。</div></div>
       <div class="field"><label>开课时间</label><input id="f_live_time" value="${esc(n.liveStartTime || '')}" placeholder="2026-11-02 09:00" /></div>
       <div class="field"><label>讲师（顿号分隔）</label><input id="f_live_anchors" value="${esc((n.liveAnchors || []).join('、'))}" /></div>
       <div class="hint">课程复用上方网盘地址；回填后显示“可回放”。上游未开播/录制中/已结束状态由课表同步，不根据播放页面能否打开判断。</div>
@@ -874,7 +875,7 @@ function editNote(id) {
     <div class="field"><label>风险提示（狗头保命）</label><select id="f_risk_disclaimer">
       <option value="false" ${riskDisclaimerEnabled ? '' : 'selected'}>关闭</option>
       <option value="true" ${riskDisclaimerEnabled ? 'selected' : ''}>开启，自动添加风险提示</option>
-    </select><div class="hint">开启后，笔记详情自动显示：数据来自交易所和互联网公开数据，由本人整理发布，不构成投资建议</div></div>
+    </select><div class="hint">普通笔记开启后自动添加默认风险提示；直播课使用上方可编辑的课程说明。</div></div>
     <div class="field"><label>图片</label>
       <div id="imgGrid" class="img-grid"></div>
       <div class="hint">支持JPG/JPEG、PNG、GIF、WebP；BMP、AVIF自动转PNG（需浏览器支持）。单张上限5MB；拖拽排序，第一张为封面。</div>
@@ -898,6 +899,7 @@ function editNote(id) {
       liveStartTime: document.getElementById('f_live_time').value.trim(),
       liveAnchors: document.getElementById('f_live_anchors').value.split('、').map(s=>s.trim()).filter(Boolean),
       riskDisclaimerEnabled: document.getElementById('f_risk_disclaimer').value === 'true',
+      ...(type === 'live' ? { riskDisclaimerText: document.getElementById('f_course_disclaimer').value } : {}),
       images: _modalImages,
     };
     const req = id ? api('/api/admin/notes/' + id, { method: 'PUT', body: JSON.stringify(body) })

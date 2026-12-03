@@ -23,6 +23,11 @@ const { paymentOrderView } = require('../payment-orders');
 const { encryptSecret, decryptSecret } = require('../secret-store');
 
 module.exports = function register(router, HttpError) {
+  const noteDisclaimer = body => {
+    if (!Object.prototype.hasOwnProperty.call(body, 'riskDisclaimerText')) return {};
+    if (typeof body.riskDisclaimerText !== 'string' || body.riskDisclaimerText.length > 2000) throw new HttpError(400, '课程说明须为2000字以内的文字');
+    return { riskDisclaimerText: body.riskDisclaimerText.trim() };
+  };
   const baseCategories = Object.values(TYPE_LABELS);
   const cleanCategory = (value) => String(value || '').trim();
   const resolveCategory = (data, value, fallbackType) => {
@@ -856,6 +861,7 @@ module.exports = function register(router, HttpError) {
       ...(type==='live'?{liveSourceStatus:0,liveSourceFuture:true,liveDate:String(b.liveStartTime || '').slice(0,10),liveStartTime:String(b.liveStartTime || ''),liveAnchors:Array.isArray(b.liveAnchors)?b.liveAnchors:[]} : {}),
       title: b.title || '未命名',
       content: b.content || '',
+      ...noteDisclaimer(b),
       images: b.images || [],
       cover: (b.images && b.images[0]) || b.cover || '',
       coverRatio: b.coverRatio || 1.25,
@@ -911,7 +917,7 @@ module.exports = function register(router, HttpError) {
     if (i < 0) throw new HttpError(404, 'not found');
     const b = ctx.body || {};
     const wasVisible = d.notes[i].visible !== false;
-    const note = { ...d.notes[i], ...b };
+    const note = { ...d.notes[i], ...b, ...noteDisclaimer(b) };
     const requestedCategory = Object.prototype.hasOwnProperty.call(b, 'category')
       ? b.category
       : (Object.prototype.hasOwnProperty.call(b, 'type') ? typeLabel(b.type) : note.category);

@@ -7,7 +7,7 @@ const { applyItems } = require('../src/live-table-sync');
 
 const project = path.join(__dirname, '../..');
 
-test('all live courses expose the mandatory risk disclaimer, including legacy records', () => {
+test('legacy live courses include default disclaimer in content without client duplication', () => {
   const liveNote = {
     id: 'live-risk',
     type: 'live',
@@ -30,7 +30,8 @@ test('all live courses expose the mandatory risk disclaimer, including legacy re
   };
   const data = { notes: [liveNote, regularNote], settings: {} };
 
-  assert.equal(pubNote(liveNote, data).riskDisclaimerEnabled, true);
+  assert.equal(pubNote(liveNote, data).riskDisclaimerEnabled, false);
+  assert.match(pubNote(liveNote, data).content, /数据来自交易所/);
   assert.equal(pubNote(regularNote, data).riskDisclaimerEnabled, false);
 });
 
@@ -68,7 +69,21 @@ test('live list omits the standalone warning and course detail appends it to not
   assert.doesNotMatch(indexCss, /live-risk-disclaimer|live-risk-label/);
   assert.doesNotMatch(detail, /note\.liveRiskDisclaimer|live-risk-disclaimer/);
   assert.doesNotMatch(detailCss, /live-risk-disclaimer|live-risk-label/);
-  assert.match(detailJs, /LIVE_RISK_DISCLAIMER/);
-  assert.match(detailJs, /投资有风险，决策需谨慎/);
-  assert.match(detailJs, /displayContent:\s*`\$\{content\}/);
+  assert.match(detailJs, /note\.displayContent/);
+});
+
+
+test('custom course disclaimer supports edits, clearing and avoids duplicate content',()=>{
+ const n={type:'live',content:'课程正文',riskDisclaimerText:'自定义课程说明'};
+ assert.equal(pubNote(n).content,'课程正文\n\n自定义课程说明');
+ assert.equal(pubNote({...n,riskDisclaimerText:''}).content,'课程正文');
+ assert.equal(pubNote({...n,content:'课程正文\n\n自定义课程说明'}).content,'课程正文\n\n自定义课程说明');
+});
+test('specified JS course is marked replay without inventing a replay link',()=>{
+ const live=require('../src/live-course');
+ const n={id:'live_ef1caa16-16ac-46ab-b37a-6e6d07b6a45c',type:'live',liveStartTime:'2026-11-04 18:45'};
+ assert.equal(live.courseState(n).liveTags[0].label,'可回放');
+ assert.equal(live.courseState(n).livePlaybackAvailable,false);
+ assert.equal(live.courseState({...n,quarkUrl:'https://pan.quark.cn/s/test'}).livePlaybackAvailable,true);
+ assert.equal(live.courseState({...n,id:'other'}).liveTags[0].label,'录制中');
 });

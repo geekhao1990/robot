@@ -316,9 +316,13 @@ Page({
     this.setData({ followed });
     toast(followed ? '已关注' : '已取消关注');
   },
+  showMissingResource() {
+    return wx.showModal({ title: '提示', content: '没有配置入口', showCancel: false });
+  },
   onGetResource() {
     if (this.data.resourceClaiming) return;
-    if (this.data.note && this.data.note.isLiveCourse && (!this.data.note.livePlaybackAvailable || !this.data.note.hasResource)) return;
+    if (this.data.note?.isLiveCourse && !this.data.note.hasResource) return this.showMissingResource();
+    if (this.data.note?.isLiveCourse && !this.data.note.livePlaybackAvailable) return;
     if (!store.isLogin()) return this.requireLogin();
     if (this.data.isDarkFundNote || ['暗盘','同花暗盘'].includes(this.data.note?.category) || this.data.note?.type === 'dark') {
       return wx.navigateTo({ url: '/pages/dark-funds/dark-funds' });
@@ -343,7 +347,7 @@ Page({
   handlePaidCourseResource() {
     if (this._resourceClaiming) return;
     const note = this.data.note;
-    if (!note || !note.hasResource) return toast('管理员尚未配置获取地址');
+    if (!note || !note.hasResource) return this.showMissingResource();
     this._resourceClaiming = true;
     this.setData({ resourceClaiming: true });
     wx.showLoading({ title: '验证权益', mask: true });
@@ -367,7 +371,7 @@ Page({
   handleGetResource() {
     const note = this.data.note;
     if (this._resourceClaiming) return;
-    if (!note.hasResource) return toast('管理员尚未配置获取地址');
+    if (!note || !note.hasResource) return this.showMissingResource();
     this._resourceClaiming = true;
     this.setData({ resourceClaiming: true });
     return store.syncMe().then(user => {

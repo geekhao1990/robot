@@ -71,8 +71,9 @@ function pubNote(note, data = { notes: [] }) {
   ] : [];
   return {
     ...safe,
-    ...(live.isLiveCourse(note) ? { ...live.courseState(note), title: live.courseTitle(note.title, note.liveStartTime), content: live.courseContent(note.content) } : (resourceKind ? { resourceKind } : {})),
-    riskDisclaimerEnabled: live.isLiveCourse(note) ? true : note.riskDisclaimerEnabled !== false,
+    ...(live.isLiveCourse(note) ? { ...live.courseState(note), title: live.courseTitle(note.title, note.liveStartTime), content: live.courseDisplayContent(note) } : (resourceKind ? { resourceKind } : {})),
+    // Live-course text is already composed server-side; old clients must not append it again.
+    riskDisclaimerEnabled: live.isLiveCourse(note) ? false : note.riskDisclaimerEnabled !== false,
     hasResource: resourceList(note).length > 0,
     free,
     ...(live.isLiveCourse(note) ? { liveTags: tags } : {}),

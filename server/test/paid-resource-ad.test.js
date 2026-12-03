@@ -3,16 +3,16 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 function harness(user={courseExpire:Date.now()+86400000},purchaseAllowed=false){
- let page,close,claimed=0,ads=0;
+ let page,close,claimed=0,ads=0;const modals=[];
  const ad={onClose:f=>close=f,onError:()=>{},show:async()=>{ads++},load:async()=>{}};
  vm.runInNewContext(fs.readFileSync(require.resolve('../../miniprogram/pages/detail/detail.js'),'utf8'),{
   Page:p=>page=p,console,
-  wx:{showLoading(){},hideLoading(){},showModal(){},createRewardedVideoAd:()=>ad},
+  wx:{showLoading(){},hideLoading(){},showModal:args=>modals.push(args),createRewardedVideoAd:()=>ad},
   require:id=>id.endsWith('/store')?{syncMe:async()=>user,isLogin:()=>true}:id.endsWith('/api')?{getAppSettings:async()=>({rewardedAdEnabled:true,rewardedVideoAdUnitId:'adunit-test'})}:id.endsWith('/util')?{toast(){}}:id.endsWith('/access-policy')?require('../../miniprogram/utils/access-policy'):id.endsWith('/paid-access')?{active:u=>u.serviceExpire>Date.now()||u.courseAccessPermanent===true||u.courseExpire>Date.now(),ensureAccess:async()=>purchaseAllowed}:{}
  });
  page.setData=patch=>Object.assign(page.data,patch);page.data.note={id:'live',free:false,hasResource:true};
  page.showResource=async()=>{claimed++};
- return {page,close:result=>close(result),claimed:()=>claimed,ads:()=>ads};
+ return {page,modals,close:result=>close(result),claimed:()=>claimed,ads:()=>ads};
 }
 test('valid paid course members claim immediately without a rewarded ad',async()=>{
  for(const user of [{courseExpire:Date.now()+86400000},{courseAccessPermanent:true}]){
@@ -76,4 +76,14 @@ test('all active service packages bypass rewarded ads on free and paid courses',
  }
  const h=harness({serviceExpire:Date.now()-1});h.page.data.note.free=true;
  await h.page.onGetResource();assert.equal(h.claimed(),0);assert.equal(h.ads(),1);
+});
+
+
+test('missing replay URL immediately shows the configured-entry modal without ads or claiming',async()=>{
+ for(const free of [true,false]){
+  const h=harness();h.page.data.note={id:'live',isLiveCourse:true,livePlaybackAvailable:false,hasResource:false,free};
+  await h.page.onGetResource();
+  assert.equal(h.modals.length,1);assert.equal(h.modals[0].content,'没有配置入口');assert.equal(h.ads(),0);assert.equal(h.claimed(),0);
+ }
+ const h=harness();h.page.data.note.hasResource=false;await h.page.handleGetResource();assert.equal(h.modals[0].content,'没有配置入口');assert.equal(h.ads(),0);
 });

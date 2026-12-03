@@ -763,3 +763,15 @@ test('Fundflow password button reveals saved values and toggles masking without 
   await context.toggleFundflowPassword(button);
   assert.equal(field.value,'new-password');assert.equal(calls,1);
 });
+
+
+test('admin can edit and clear course disclaimer; oversized text is rejected',async()=>{
+ const {data,call}=setup();data.categories=['直播课'];data.notes=[{id:'lesson',type:'live',category:'直播课',title:'测试课'}];
+ await assert.rejects(call('PUT','/api/admin/notes/lesson',{riskDisclaimerText:'说明'},''),{status:401});
+ const edited=await call('PUT','/api/admin/notes/lesson',{riskDisclaimerText:' 自定义说明 '});
+ assert.equal(edited.riskDisclaimerText,'自定义说明');
+ await assert.rejects(call('PUT','/api/admin/notes/lesson',{riskDisclaimerText:'a'.repeat(2001)}),{status:400});
+ assert.equal(data.notes[0].riskDisclaimerText,'自定义说明');
+ await call('PUT','/api/admin/notes/lesson',{title:'新标题'});assert.equal(data.notes[0].riskDisclaimerText,'自定义说明');
+ await call('PUT','/api/admin/notes/lesson',{riskDisclaimerText:''});assert.equal(data.notes[0].riskDisclaimerText,'');
+});

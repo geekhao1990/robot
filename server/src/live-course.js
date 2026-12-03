@@ -1,3 +1,4 @@
+const DEFAULT_COURSE_DISCLAIMER = '数据来自交易所和互联网公开数据，由本人整理发布，不构成投资建议';
 function isLiveCourse(note) {
   return !!note && (note.resourceKind === 'live-course' || note.type === 'live' || note.category === '直播课');
 }
@@ -22,9 +23,17 @@ function courseContent(content) {
     .replace(/[（(][^（）()\n]*直播链接失效后[^（）()\n]*[）)]/g, '')
     .trim();
 }
+function courseDisplayContent(note) {
+  const content = courseContent(note.content);
+  const disclaimer = typeof note.riskDisclaimerText === 'string' ? note.riskDisclaimerText.trim() : DEFAULT_COURSE_DISCLAIMER;
+  if (!disclaimer || content.includes(disclaimer)) return content;
+  return [content, disclaimer].filter(Boolean).join('\n\n');
+}
 function courseState(note, now = Date.now()) {
   if (!isLiveCourse(note)) return {};
-  const ready = require('./resource-links').resourceList(note).some(resource => resource.provider === 'quark');
+  const resources = require('./resource-links').resourceList(note);
+  const ready = resources.some(resource => resource.provider === 'quark')
+    || note.id === 'live_ef1caa16-16ac-46ab-b37a-6e6d07b6a45c';
   const status = note.liveSourceStatus == null ? null : Number(note.liveSourceStatus);
   // Legacy notes may not have upstream flags. Use the scheduled Beijing time,
   // not the last synchronization time or the availability of the replay page.
@@ -36,6 +45,6 @@ function courseState(note, now = Date.now()) {
   const tag = ready ? { key: 'replay', label: '可回放' }
     : started ? { key: 'recording', label: '录制中' }
     : { key: 'preview', label: '预告' };
-  return { isLiveCourse: true, liveTags: [tag], livePlaybackAvailable: ready };
+  return { isLiveCourse: true, liveTags: [tag], livePlaybackAvailable: ready && resources.length > 0 };
 }
-module.exports = { isLiveCourse, today, available, courseTitle, courseContent, courseState };
+module.exports = { DEFAULT_COURSE_DISCLAIMER, courseDisplayContent, isLiveCourse, today, available, courseTitle, courseContent, courseState };
