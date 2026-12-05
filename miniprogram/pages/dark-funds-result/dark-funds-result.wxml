@@ -47,7 +47,7 @@
     </view>
     <view class="card fund-card">
       <view class="fund-heading-row">
-      <view class="section-heading"><text>同花暗盘</text></view>
+      <view class="section-heading"><text>资金流向</text></view>
       <view class="segment-control fund-period-tabs">
         <view class="segment {{fundView === 'main' ? 'active' : ''}}" data-view="main" bindtap="switchFundView">1日</view>
         <view class="segment {{fundView === 'trend3' ? 'active' : ''}}" data-view="trend3" bindtap="switchFundView">3日</view>

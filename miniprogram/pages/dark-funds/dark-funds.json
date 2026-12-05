@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "同花暗盘",
+  "navigationBarTitleText": "资金流向",
   "enablePullDownRefresh": false,
   "backgroundTextStyle": "dark",
   "usingComponents": {
