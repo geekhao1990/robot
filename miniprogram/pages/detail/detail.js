@@ -26,7 +26,6 @@ function isDarkFundNote(note) {
     || note.type === 'dark'
     || note.category === '暗盘'
     || note.category === '同花暗盘'
-    || note.category === '资金流向'
   ));
 }
 
@@ -286,7 +285,7 @@ Page({
     });
   },
   onNoteImageTap(e) {
-    if (this.data.isDarkFundNote || ['暗盘','同花暗盘','资金流向'].includes(this.data.note?.category) || this.data.note?.type === 'dark') return this.openDarkQuery();
+    if (this.data.isDarkFundNote || ['暗盘','同花暗盘'].includes(this.data.note?.category) || this.data.note?.type === 'dark') return this.openDarkQuery();
     if (this.data.note && this.data.note.type === 'gold' && Number(e.currentTarget.dataset.index) === 0) {
       return this.openGoldFeature();
     }
@@ -325,7 +324,7 @@ Page({
     if (this.data.note?.isLiveCourse && !this.data.note.hasResource) return this.showMissingResource();
     if (this.data.note?.isLiveCourse && !this.data.note.livePlaybackAvailable) return;
     if (!store.isLogin()) return this.requireLogin();
-    if (this.data.isDarkFundNote || ['暗盘','同花暗盘','资金流向'].includes(this.data.note?.category) || this.data.note?.type === 'dark') {
+    if (this.data.isDarkFundNote || ['暗盘','同花暗盘'].includes(this.data.note?.category) || this.data.note?.type === 'dark') {
       return wx.navigateTo({ url: '/pages/dark-funds/dark-funds' });
     }
     if (this.data.note && this.data.note.type === 'gold') return this.openGoldFeature();

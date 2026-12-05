@@ -1,5 +1,5 @@
 const entry = (id, title, subtitle = '') => ({ id, title, subtitle, icon: `/images/market-${id}.svg` });
-const dark = entry('dark', '资金流向');
+const dark = entry('dark', '同花暗盘');
 const gold = entry('gold', '金手指', '阴阳谱');
 const video = entry('video', '同花直播课');
 const gift = entry('gift', '礼品卡');

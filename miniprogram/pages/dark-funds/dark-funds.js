@@ -148,7 +148,7 @@ Page({
     const cachedSettings = api.getCachedAppSettings();
     const rankingEnabled = cachedSettings.darkFundRankingEnabled === true;
     this.setData({ tab, rankingOnly, rankingEnabled, isOfficial: user && user.official === true, darkFundEnabled: user && user.darkFundEnabled === true });
-    wx.setNavigationBarTitle({ title: rankingOnly ? '暗盘榜' : '资金流向' });
+    wx.setNavigationBarTitle({ title: rankingOnly ? '暗盘榜' : '同花暗盘' });
     this._reviewModePromise = api.getAppSettings().then((settings) => {
       if (settings && settings.reviewModeEnabled === true) {
         this._reviewBlocked = true;

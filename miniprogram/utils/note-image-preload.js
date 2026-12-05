@@ -6,7 +6,7 @@ const MAX_ACTIVE = 3;
 
 function usesNoteImagePreload(note) {
   return !!note && (['gold', 'dark'].includes(note.type)
-    || ['金手指', '暗盘', '同花暗盘', '资金流向'].includes(note.category)
+    || ['金手指', '暗盘', '同花暗盘'].includes(note.category)
     || String(note.id || '').startsWith('dark_')
     || (Array.isArray(note.tags) && note.tags.includes('暗盘资金')));
 }
