@@ -37,7 +37,7 @@
 .recharge-button-hover { background: #edcf86; }
 .recharge-copy { flex: 1; min-width: 0; }
 .recharge-title { color: #664515; font-size: 30rpx; font-weight: 600; }
-.recharge-description { margin-top: 8rpx; color: #846330; font-size: 22rpx; line-height: 1.6; }
+.recharge-description { margin: 10rpx 4rpx 0; color: #846330; font-size: 22rpx; font-style: italic; line-height: 1.6; overflow-wrap: break-word; }
 .recharge-entry { display: flex; flex: none; align-items: center; justify-content: center; gap: 8rpx; min-height: 64rpx; padding: 0 22rpx; color: #fffaf0; background: #8e6427; border-radius: 32rpx; font-size: 25rpx; font-weight: 600; white-space: nowrap; }
 .recharge-entry text { font-size: 34rpx; font-weight: 300; }
 .fund-reading-guide { margin-top: 32rpx; padding: 0 0 12rpx; }

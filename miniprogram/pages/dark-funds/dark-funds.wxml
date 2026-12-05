@@ -68,9 +68,10 @@
         <text class="service-package-tip">Tips：服务包有效期内不扣查询次数</text>
       </view>
       <view wx:if="{{packagesVisible}}" class="recharge-button" bindtap="purchaseTopup" role="button" hover-class="recharge-button-hover">
-        <view class="recharge-copy"><view class="recharge-title">充值暗盘</view><view class="recharge-description">10次查询仅需1元 · 永不过期</view></view>
-        <view class="recharge-entry">充值10次查询 <text>›</text></view>
+        <view class="recharge-copy"><view class="recharge-title">获取特权</view></view>
+        <view class="recharge-entry">1元获取10次特权 <text>›</text></view>
       </view>
+      <view wx:if="{{packagesVisible}}" class="recharge-description">（注：折合仅0.1元/次，数据与官方一致，支持盘中实时查询，额度从不过期。）</view>
       <view class="fund-reading-guide">
         <view class="fund-reading-title"><view class="fund-reading-mark" aria-hidden="true"></view><text>怎么解读资金流向</text></view>
         <view class="fund-reading-label">暗盘</view>
