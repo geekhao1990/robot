@@ -90,7 +90,7 @@ test('the only new dark-fund topup charges one yuan for ten permanent queries', 
   const order = await call('POST', '/api/dark-funds/topup-orders', { sku: 'dark_fund_10' });
   assert.equal(order.amount, 100);
   assert.equal(paymentInputs[0].amount, 100);
-  assert.equal(paymentInputs[0].description, '充值暗盘次数（10次）');
+  assert.equal(paymentInputs[0].description, '获取10次资金流向特权');
   const paid = await call('GET', `/api/dark-funds/topup-orders/${order.orderId}`);
   assert.equal(paid.creditedQuota, 10);
   assert.equal(data.users[0].darkFundManualRemaining, 10);

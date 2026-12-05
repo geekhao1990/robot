@@ -27,11 +27,22 @@ test('Web ranking only exposes the one-day snapshot and cannot bypass paid queri
   const darkFunds = fs.readFileSync(path.join(webRoot, 'dark-funds.js'), 'utf8');
   const payment = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', 'payment.js'), 'utf8');
 
-  assert.match(html, /dark-funds\.js\?v=2026112203/);
+  assert.match(html, /dark-funds\.js\?v=2026120501/);
   assert.doesNotMatch(darkFunds, /查看完整7日数据/);
   assert.doesNotMatch(darkFunds, /data-wdf-ranking-result/);
   assert.doesNotMatch(darkFunds, /dark-ranking\//);
   assert.doesNotMatch(payment, /\/api\/dark-funds\/ranking\/:stockCode/);
+});
+
+test('Web fund-flow page uses the mini-program privilege copy', () => {
+  const darkFunds = fs.readFileSync(path.join(webRoot, 'dark-funds.js'), 'utf8');
+
+  assert.match(darkFunds, /获取特权/);
+  assert.match(darkFunds, /1元获取10次特权/);
+  assert.match(darkFunds, /折合仅0\.1元\/次/);
+  assert.match(darkFunds, /额度从不过期/);
+  assert.match(darkFunds, /<div class="nav-title">资金流向<\/div>/);
+  assert.match(darkFunds, /<h3>资金流向<\/h3>/);
 });
 
 test('Web enterprise-WeChat entry offers a free dark-fund query without the legacy repurchase block', () => {

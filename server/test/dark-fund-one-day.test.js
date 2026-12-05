@@ -231,7 +231,7 @@ test('紧凑头部保留数据时间、分享图和金手指入口；周期选�
   assert.match(markup, /生成分享图/);
   assert.match(markup, /bindtap="openGoldPreview"/);
   assert.match(markup, /查看今日金手指阴阳谱/);
-  assert.match(markup, /fund-heading-row[\s\S]*同花暗盘[\s\S]*fund-period-tabs/);
+  assert.match(markup, /fund-heading-row[\s\S]*资金流向[\s\S]*fund-period-tabs/);
   for (const day of [1, 3, 5]) assert.match(markup, new RegExp(`bindtap="switchFundView">${day}日`));
   const styles = resultStyles();
   const active = styles.match(/\.fund-period-tabs \.segment\.active \{([^}]+)\}/)[1];

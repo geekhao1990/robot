@@ -48,7 +48,7 @@ function wdfQuotaHtml(date) {
       <div class="wdf-quota-row"><span>30天内到期</span><strong>${Number(date.expiringRemaining) || 0} 次${quotaExpiry ? `<small>（有效至 ${quotaExpiry}）</small>` : ''}</strong></div>
       <div class="wdf-quota-row"><span>长期有效</span><strong>${Number(date.permanentRemaining) || 0} 次</strong></div>
     </section>
-    <section class="wdf-recharge" data-action="enterprise-contact"><i>企</i><div><b>充值暗盘次数</b><span>1元10次</span><span>请在小程序购买</span></div></section>
+    <section class="wdf-recharge" data-action="enterprise-contact"><i>权</i><div><b>获取特权</b><span>1元获取10次特权</span><span>请在小程序获取</span><span class="wdf-recharge-note">（注：折合仅0.1元/次，数据与官方一致，支持盘中实时查询，额度从不过期。）</span></div></section>
   </div>`;
 }
 
@@ -166,7 +166,7 @@ async function renderDarkEnhanced(mode = 'query') {
     const [date, content, orderSummary] = await Promise.all([datePromise, contentPromise, orderSummaryPromise]);
     const unread = Number(orderSummary && orderSummary.unread) || 0;
     const body = currentMode === 'query' ? wdfQueryHtml(date) : currentMode === 'ranking' ? wdfRankingHtml(content) : wdfOrdersHtml(content);
-    app.innerHTML = `<div class="dark-page wdf-page"><header class="page-nav"><button class="back" data-action="back">‹</button><div class="nav-title">暗盘资金</div></header>${wdfTabs(currentMode, unread)}${body}</div>`;
+    app.innerHTML = `<div class="dark-page wdf-page"><header class="page-nav"><button class="back" data-action="back">‹</button><div class="nav-title">资金流向</div></header>${wdfTabs(currentMode, unread)}${body}</div>`;
     if (currentMode === 'query') {
       state.darkStockSuggestion = null;
       state.darkStockLookupError = '';
@@ -294,7 +294,7 @@ function wdfResultContent() {
     chart = `<div class="wdf-trend-summary"><span>${size}日暗盘净流入</span><b class="${!latestTrend || latestTrend.value >= 0 ? 'money-up':'money-down'}">${latestTrend ? wdfUnitText(latestTrend.value,trendUnit,true):'—'}</b></div>${wdfTrendSvg(series,trendUnit)}`;
   }
   const rows = days.slice().reverse().slice(0,7);
-  return `<section class="wdf-result-card"><h3>暗盘资金</h3><div class="wdf-segments"><button class="${view==='main'?'active':''}" data-wdf-fund-view="main">1日暗盘</button><button class="${view==='trend3'?'active':''}" data-wdf-fund-view="trend3">3日暗盘</button><button class="${view==='trend5'?'active':''}" data-wdf-fund-view="trend5">5日暗盘</button></div>${view === 'main' ? `<h4 class="wdf-flow-title"><i></i>主力流向(${unit.label})<span></span></h4><div class="wdf-result-summary"><div><span>主力净流入</span><b class="${main>=0?'money-up':'money-down'}">${wdfUnitText(main,unit)}</b></div><div><span>散户流入</span><b class="${-main>=0?'money-up':'money-down'}">${wdfUnitText(-main,unit)}</b></div></div>` : ''}${chart}</section>
+  return `<section class="wdf-result-card"><h3>资金流向</h3><div class="wdf-segments"><button class="${view==='main'?'active':''}" data-wdf-fund-view="main">1日暗盘</button><button class="${view==='trend3'?'active':''}" data-wdf-fund-view="trend3">3日暗盘</button><button class="${view==='trend5'?'active':''}" data-wdf-fund-view="trend5">5日暗盘</button></div>${view === 'main' ? `<h4 class="wdf-flow-title"><i></i>主力流向(${unit.label})<span></span></h4><div class="wdf-result-summary"><div><span>主力净流入</span><b class="${main>=0?'money-up':'money-down'}">${wdfUnitText(main,unit)}</b></div><div><span>散户流入</span><b class="${-main>=0?'money-up':'money-down'}">${wdfUnitText(-main,unit)}</b></div></div>` : ''}${chart}</section>
     <section class="wdf-result-card"><h3>近${rows.length}日资金情况</h3><div class="wdf-segments"><button class="${state.webDarkDetailView==='core'?'active':''}" data-wdf-detail-view="core">主力资金</button><button class="${state.webDarkDetailView==='orders'?'active':''}" data-wdf-detail-view="orders">资金结构</button></div>${wdfResultTable(rows,state.webDarkDetailView==='orders')}</section>`;
 }
 

@@ -23,6 +23,7 @@ test('profile entries follow the mini-program feature switches',()=>{
   const h=harness();h.c.state.settings={reviewModeEnabled:true};assert.deepEqual(Array.from(h.c.parityEntries(),e=>e[0]),['service','gift','orders']);
   h.c.state.settings={goldFingerEntryEnabled:false,calendarEnabled:true,tonghuaHotEnabled:true,darkFundRankingEnabled:true};
   assert.deepEqual(Array.from(h.c.parityEntries(),e=>e[0]),['dark','hot','calendar','rank','video','service','gift','orders']);
+  assert.equal(h.c.parityEntries().find(e=>e[0]==='dark')[1],'资金流向');
 });
 test('failed feed remains retryable at the same page',async()=>{
   const h=harness(async()=>{throw Error('offline')});await h.c.parityLoadFeed(true);assert.equal(h.elements['#mpMore'].disabled,false);assert.equal(h.get('parity.busy'),false);assert.equal(h.get('parity.page'),1);

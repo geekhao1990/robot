@@ -5,7 +5,7 @@ const PRODUCTS = Object.freeze({
   }),
   // 当前唯一的新购暗盘次数套餐。
   dark_fund_10: Object.freeze({
-    id: 'dark_fund_10', amount: 100, quota: 10, prefix: 'DF10', description: '充值暗盘次数（10次）', goodsName: '暗盘查询次数充值10次', orderName: '暗盘查询次数 · 10次',
+    id: 'dark_fund_10', amount: 100, quota: 10, prefix: 'DF10', description: '获取10次资金流向特权', goodsName: '资金流向特权10次', orderName: '资金流向特权 · 10次',
   }),
   // 历史周卡、月卡和大额次数包仅用于查询及结算旧订单。
   dark_fund_week: Object.freeze({

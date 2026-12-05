@@ -5,7 +5,7 @@ const coreHomeBase = renderHome;
 const coreMessagesBase = renderMessages;
 const coreChromeBase = setChrome;
 const coreSettingsBase = loadPublicSettings;
-const coreEntries = [['dark','同花暗盘','查询 · 资金趋势'],['gold','金手指','阴阳谱 · 点金历史'],['live','同花直播课','老师课程 · 历史回放']];
+const coreEntries = [['dark','资金流向','查询 · 资金趋势'],['gold','金手指','阴阳谱 · 点金历史'],['live','同花直播课','老师课程 · 历史回放']];
 function coreEntriesHtml() {
   if (state.settings?.reviewModeEnabled === true) return '';
   return `<section class="core-entries" aria-label="核心功能">${coreEntries.filter(([id])=>id!=='gold'||state.settings?.goldFingerEntryEnabled!==false).map(([id,title,sub])=>`<button data-core-route="${id}" class="core-entry ${id}"><b>${title}</b><span>${sub}</span></button>`).join('')}</section>`;

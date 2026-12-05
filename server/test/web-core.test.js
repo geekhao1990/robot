@@ -37,6 +37,10 @@ function ui(api){
   const context={URL,state:{},app,tabs:{querySelectorAll:()=>[],querySelector:()=>null},renderRoute:noop,renderHome:noop,renderMessages:noop,setChrome:noop,loadPublicSettings:noop,document:{addEventListener:noop,querySelector:()=>null},setInterval:noop,stopDarkPolling:noop,loading:noop,api,escapeHtml:s=>String(s),waterfall:rows=>rows.map(r=>r.id).join(','),console};
   vm.createContext(context);vm.runInContext(fs.readFileSync(path.join(__dirname,'../public/web/core.js'),'utf8'),context);return context;
 }
+test('Web home uses the fund-flow product name',()=>{
+  const c=ui(async()=>({}));
+  assert.equal(vm.runInContext('coreEntries[0][1]',c),'资金流向');
+});
 test('Live filter and pagination use shared feed; late responses do not replace newer views',async()=>{
   const pending=[];const c=ui(url=>new Promise(resolve=>pending.push({url,resolve})));
   const first=c.renderLive('朱胜国',2);const second=c.renderLive('all',1);

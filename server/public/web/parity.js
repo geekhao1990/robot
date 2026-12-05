@@ -5,7 +5,7 @@ function parityActive(sequence,route){return parity.sequence===sequence&&state.r
 function parityEntries(){
   const s=state.settings||{}, entries=[];
   if(s.reviewModeEnabled!==true){
-    entries.push(['dark','同花暗盘']);if(s.goldFingerEntryEnabled!==false)entries.push(['gold','金手指','阴阳谱']);
+    entries.push(['dark','资金流向']);if(s.goldFingerEntryEnabled!==false)entries.push(['gold','金手指','阴阳谱']);
     if(s.tonghuaHotEnabled===true)entries.push(['hot','同花热点']);
     if(s.calendarEnabled===true)entries.push(['calendar','潜伏日历']);
     if(s.darkFundRankingEnabled===true)entries.push(['rank','暗盘榜']);
