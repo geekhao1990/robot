@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const sourceSessionFile = path.join(os.tmpdir(), `live-replay-sessions-${process.pid}.json`);
 process.env.GOLD_FINGER_SESSION_FILE = sourceSessionFile;
 test.after(() => fs.rmSync(sourceSessionFile, { force: true }));
-const { createWorker, summary, eligible } = require('../src/live-replay');
+const { createWorker, summary, eligible, recordManualBackfill } = require('../src/live-replay');
 const {
   checkedUrl, mediaUrl, mediaUrls, playerEndpoints, generatedPlayerEndpoints,
   discoverMediaUrls, resolvePlaylist, playlist, session, replayPage,
@@ -629,4 +629,37 @@ test('后台时间取自实际处理阶段，旧记录只展示已有时间',asy
   const old=summary(s.data,s.data.notes[0],clock).timing;
   assert.equal(old.discoveredAt,null);assert.equal(old.uploadedAt,null);
   assert.equal(old.uploadStartedAt,queued+3000);assert.equal(old.completedAt,queued+65000);
+});
+
+test('ready course without a task gets a manual backfill audit and never enters download', async t => {
+  const s=setup(t);
+  const completedAt=Date.parse('2026-12-06T19:18:15+08:00');
+  s.data.liveTableRooms[123].sourceDiscoveredAt=completedAt-3600000;
+  s.data.notes[0].quarkUrl='https://pan.quark.cn/s/manual';
+  assert.equal(recordManualBackfill(s.data,s.data.notes[0],s.data.liveTableRooms[123],completedAt,false),true);
+  assert.equal(recordManualBackfill(s.data,s.data.notes[0],s.data.liveTableRooms[123],completedAt+1,false),false);
+  const job=s.data.liveReplayJobs[123];
+  assert.equal(job.state,'complete');
+  assert.equal(job.manualBackfill,true);
+  assert.equal(job.manualBackfillRecovered,false);
+  assert.equal(job.queuedAt,undefined);
+  assert.equal(job.completedAt,completedAt);
+  const view=summary(s.data,s.data.notes[0],completedAt+1);
+  assert.equal(view.manualBackfill,true);
+  assert.equal(view.manualBackfillRecovered,false);
+  assert.equal(view.timing.discoveredAt,completedAt-3600000);
+  assert.equal(view.timing.completedAt,completedAt);
+  await s.worker.tick();
+  assert.deepEqual([s.calls.download,s.calls.merge,s.calls.upload,s.calls.share],[0,0,0,0]);
+});
+
+test('worker recovers a historical manual backfill as an explicit audit record', async t => {
+  const s=setup(t);
+  s.data.notes[0].quarkUrl='https://pan.quark.cn/s/manual';
+  await s.worker.tick();
+  const job=s.data.liveReplayJobs[123];
+  assert.equal(job.state,'complete');
+  assert.equal(job.manualBackfill,true);
+  assert.equal(job.manualBackfillRecovered,true);
+  assert.deepEqual([s.calls.download,s.calls.merge,s.calls.upload,s.calls.share],[0,0,0,0]);
 });

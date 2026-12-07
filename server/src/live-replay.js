@@ -21,6 +21,39 @@ function eligible(room, now = Date.now()) {
 }
 function enabled(data) { return data.liveReplayConfig?.enabled === true; }
 function roomFor(data, noteId) { return data.liveReplaySources?.[noteId] || Object.values(data.liveTableRooms || {}).find(r => r.noteId === noteId); }
+function recordManualBackfill(data, note, room = roomFor(data, note?.id), at = Date.now(), recovered = false) {
+  if (!note || !isLiveCourse(note) || !room?.room || !courseState(note).livePlaybackAvailable) return false;
+  data.liveReplayJobs ||= {};
+  const key = String(room.room);
+  const previous = Object.hasOwn(data.liveReplayJobs, key) ? data.liveReplayJobs[key] : null;
+  if (previous) return false;
+  Object.defineProperty(data.liveReplayJobs, key, {
+    configurable: true,
+    enumerable: true,
+    writable: true,
+    value: {
+      room: room.room,
+      noteId: note.id,
+      state: 'complete',
+      attempts: 0,
+      sourceDiscoveredAt: Number(room.sourceDiscoveredAt) || null,
+      completedAt: at,
+      manualBackfill: true,
+      manualBackfillRecovered: recovered === true,
+      updatedAt: at,
+    },
+  });
+  return true;
+}
+function backfillMissingManualJobs(data, at = Date.now(), recovered = true) {
+  const notes = new Map((data.notes || []).filter(isLiveCourse).map(note => [note.id, note]));
+  let changed = false;
+  for (const room of roomsFor(data)) {
+    const note = notes.get(room.noteId);
+    if (recordManualBackfill(data, note, room, at, recovered)) changed = true;
+  }
+  return changed;
+}
 function admitReplay(data, room, note, at) {
   if (!enabled(data) || data.settings?.reviewModeEnabled === true || !inReplayWindow(at) || !eligible(room, at)) return false;
   if (!isLiveCourse(note) || courseState(note).livePlaybackAvailable || data.liveReplayJobs?.[room.room]) return false;
@@ -103,6 +136,8 @@ function summary(data, note, at = Date.now()) {
     canReset: !ready && !!job && ['blocked', 'failed'].includes(state),
     canPause: !ready && !!job && !paused && (ACTIVE.has(state) || state === 'queued'),
     manualSource: !!room?.manualSource,
+    manualBackfill: job?.manualBackfill === true,
+    manualBackfillRecovered: job?.manualBackfillRecovered === true,
     canAddSource: !ready && !paused && ['waiting', 'blocked', 'failed', 'disabled'].includes(state) };
 }
 async function environment(signal) {
@@ -258,11 +293,16 @@ function createWorker({ store = db, adapters = { media, quark, environment }, no
     const release = lock(); if (!release) return;
     let job;
     try {
+      let preparationChanged = false;
       // Restore checkpoints only after obtaining the exclusive worker lock.
       for (const room of roomsFor(data()).sort((a, b) => coursePriority(a) - coursePriority(b))) {
-        if (!eligible(room, now())) continue;
         const note = data().notes.find(n => n.id === room.noteId);
-        if (!note || !isLiveCourse(note) || courseState(note).livePlaybackAvailable) continue;
+        if (!note || !isLiveCourse(note)) continue;
+        if (courseState(note).livePlaybackAvailable) {
+          if (recordManualBackfill(data(), note, room, now(), true)) preparationChanged = true;
+          continue;
+        }
+        if (!eligible(room, now())) continue;
         let current = jobs()[room.room];
         const saved = path.join(jobDir(room.room), 'checkpoint.json');
         if (fs.existsSync(saved)) {
@@ -272,6 +312,7 @@ function createWorker({ store = db, adapters = { media, quark, environment }, no
         if (!current) admitReplay(data(), room, note, now());
         if (current && ACTIVE.has(current.state)) { current.state = 'queued'; current.error = ''; current.nextAttemptAt = 0; }
       }
+      if (preparationChanged) await store.save();
       job = Object.values(jobs()).sort((a, b) => coursePriority(roomFor(data(), a.noteId)) - coursePriority(roomFor(data(), b.noteId))).find(j => {
         if (j.paused) return false;
         const note = noteFor(j);
@@ -431,4 +472,6 @@ function createWorker({ store = db, adapters = { media, quark, environment }, no
     start() { if (timer) return; stopping = false; const check = () => { robot.kick(); tick().catch(() => console.error('[课程回放] 任务检查失败')); }; timer = setInterval(check, 30000); timer.unref?.(); check(); },
     async stop() { stopping = true; clearInterval(timer); timer = null; controller?.abort(); await running; await robot.idle(); } };
 }
-module.exports = Object.assign(createWorker(), { createWorker, summary, eligible, admitReplay });
+module.exports = Object.assign(createWorker(), {
+  createWorker, summary, eligible, admitReplay, recordManualBackfill, backfillMissingManualJobs,
+});

@@ -702,10 +702,17 @@ function replayTimeline(item, expanded = false) {
   const elapsed = t.uploadedAt && t.uploadStartedAt && t.uploadedAt >= t.uploadStartedAt
     ? Math.round((t.uploadedAt - t.uploadStartedAt) / 1000) : null;
   const duration = elapsed === null ? '' : (elapsed >= 60 ? Math.floor(elapsed / 60) + '分' : '') + elapsed % 60 + '秒';
-  const rows = [['入队', t.queuedAt], ['开始下载', t.downloadStartedAt],
-    ['开始上传', t.uploadStartedAt], ['上传完成', t.uploadedAt], ['回填完成', t.completedAt]];
-  return `<details class="replay-timeline" ${expanded ? 'open' : ''}><summary>入队 ${stamp(t.queuedAt)}${duration ? ' · 上传 ' + duration : ''}</summary>
+  const rows = [['发现回放源', t.discoveredAt], ['入队', t.queuedAt], ['开始下载', t.downloadStartedAt],
+    ['开始上传', t.uploadStartedAt], ['上传完成', t.uploadedAt],
+    [item.manualBackfill ? '手工回填完成' : '回填完成', t.completedAt]];
+  const manualLabel = item.manualBackfillRecovered ? '补录手工回填' : '手工回填';
+  const summary = item.manualBackfill
+    ? manualLabel + ' ' + stamp(t.completedAt)
+    : '入队 ' + stamp(t.queuedAt) + (duration ? ' · 上传 ' + duration : '');
+  return `<details class="replay-timeline" ${expanded ? 'open' : ''}><summary>${summary}</summary>
     ${rows.filter(([,value]) => value).map(([name,value]) => '<div>' + name + ' ' + stamp(value) + '</div>').join('')}
+    ${item.manualBackfill ? '<div>管理员直接填写夸克地址，未进入下载队列</div>' : ''}
+    ${item.manualBackfillRecovered ? '<div>系统补录审计记录，原始回填时间未保存</div>' : ''}
     ${t.videoBytes > 0 ? '<div>视频大小 ' + (t.videoBytes / 1000000).toFixed(1) + ' MB</div>' : ''}</details>`;
 }
 function replayCell(note, expanded = false) {

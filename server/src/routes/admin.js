@@ -769,7 +769,11 @@ module.exports = function register(router, HttpError) {
     try { return await liveReplay.robot.send(ctx.params.id, true); }
     catch (e) { throw new HttpError(400, e.message); }
   });
-  router.get('/api/admin/live-replay/status', ctx => { requireAuth(ctx); return liveReplay.list(); });
+  router.get('/api/admin/live-replay/status', async ctx => {
+    requireAuth(ctx);
+    if (liveReplay.backfillMissingManualJobs(db.get())) await db.save();
+    return liveReplay.list();
+  });
   router.post('/api/admin/live-replay/check', ctx => { requireAuth(ctx); return liveReplay.environment(); });
   router.post('/api/admin/live-replay/config', async ctx => {
     requireAuth(ctx);
@@ -967,6 +971,7 @@ module.exports = function register(router, HttpError) {
     if (Array.isArray(b.images)) note.cover = b.images[0] || '';
     const queued = liveReplay.robot.track(note, d.notes[i]);
     d.notes[i] = note;
+    liveReplay.recordManualBackfill(d, note);
     if (!wasVisible && note.visible !== false) notifyFollowersOfNote(d, note);
     await db.save();
     if (queued) liveReplay.robot.kick();
