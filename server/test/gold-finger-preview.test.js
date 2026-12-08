@@ -69,7 +69,10 @@ function pageHarness(options = {}) {
     Page: p => { page = p; }, wx: { showToast: value => calls.toast.push(value.title) },
     require: name => name === '../../utils/store' ? {
       getUser: () => options.user || null,
-    } : name === '../../utils/api' ? api : name === '../../utils/rewarded-preview' ? {
+      syncMe: async () => options.user || { id: 'u' },
+    } : name === '../../utils/api' ? api : name === '../../utils/paid-access' ? {
+      ensureAccess: async () => true,
+    } : name === '../../utils/rewarded-preview' ? {
       showRewardedPreview: () => {
         calls.ad++;
         const promise = new Promise(resolve => { resolveAd = resolve; });
@@ -109,6 +112,15 @@ test('有效会员看完广告后才能请求最新一期和打开弹窗', async
 
 test('服务包用户不播放激励广告，直接请求预览并打开弹窗', async () => {
   const { page, calls } = pageHarness({ user: { serviceActive: true } });
+  await page.openGoldPreview();
+  assert.equal(calls.ad, 0);
+  assert.equal(calls.preview, 1);
+  assert.equal(page.data.goldPreviewModal, true);
+  assert.equal(page.data.goldPreviewLoading, false);
+});
+
+test('后台金手指广告位为空时直接请求预览，不创建或等待广告', async () => {
+  const { page, calls } = pageHarness({ settings: { goldRewardedVideoAdUnitId: '' } });
   await page.openGoldPreview();
   assert.equal(calls.ad, 0);
   assert.equal(calls.preview, 1);

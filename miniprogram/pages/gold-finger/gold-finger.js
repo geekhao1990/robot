@@ -52,16 +52,20 @@ Page({
       const user = await store.syncMe();
       if (this._disposed) return;
       const adExempt = require('../../utils/access-policy').rewardedAdExempt(user);
-      const interstitialId = String((settings && settings.goldFingerInterstitialAdUnitId) || config.goldFingerInterstitialAdUnitId || '');
-      const rewardedId = String((settings && settings.goldRewardedVideoAdUnitId) || config.goldRewardedVideoAdUnitId || '');
+      const remoteSettings = settings && settings._remoteFailed !== true;
+      const interstitialId = String(remoteSettings && typeof settings.goldFingerInterstitialAdUnitId === 'string'
+        ? settings.goldFingerInterstitialAdUnitId : config.goldFingerInterstitialAdUnitId || '');
+      const rewardedId = String(remoteSettings && typeof settings.goldRewardedVideoAdUnitId === 'string'
+        ? settings.goldRewardedVideoAdUnitId : config.goldRewardedVideoAdUnitId || '');
       if (/^adunit-/i.test(interstitialId)) this.createGoldInterstitialAd(interstitialId);
       // 服务包有效用户直接进入，不创建、预加载或播放金手指激励广告。
-      if (!adExempt && /^adunit-/i.test(rewardedId)) this.createGoldRewardedAd(rewardedId);
+      const rewardedRequired = !adExempt && /^adunit-/i.test(rewardedId);
+      if (rewardedRequired) this.createGoldRewardedAd(rewardedId);
       this._paintedCharts = new Set();
       // Mount and paint charts behind an opaque gate while the video is playing.
       // Do not use wx:if/display:none: those prevent canvas node measurement.
       const preload = this.loadData({ silent: true }).then(() => ({ok:true}), error => ({ok:false,error}));
-      const allowed = adExempt || await this.showGoldRewardedAd();
+      const allowed = !rewardedRequired || await this.showGoldRewardedAd();
       if (this._disposed) return;
       if (!allowed) { this.goBack(); return; }
       const result = await preload;
@@ -234,9 +238,6 @@ Page({
   },
 
   showGoldRewardedAd() {
-    if (!this._goldRewardedAd && /^adunit-/i.test(String(config.goldRewardedVideoAdUnitId || ''))) {
-      this.createGoldRewardedAd(String(config.goldRewardedVideoAdUnitId));
-    }
     // 广告不可用时不放行。
     if (!this._goldRewardedAd) { wx.showToast({title:'激励广告暂不可用，请稍后再试',icon:'none'}); return Promise.resolve(false); }
     return new Promise((resolve) => {

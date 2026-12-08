@@ -259,8 +259,9 @@ Page({
       const user = await store.syncMe();
       if (this._unloaded) return;
       const exempt = require('../../utils/access-policy').rewardedAdExempt(user);
-      this.goldPreviewAd = exempt ? null : showRewardedPreview(wx, adUnitId);
-      const status = exempt ? 'completed' : await this.goldPreviewAd.promise;
+      const rewardedRequired = !exempt && /^adunit-/i.test(String(adUnitId || ''));
+      this.goldPreviewAd = rewardedRequired ? showRewardedPreview(wx, adUnitId) : null;
+      const status = rewardedRequired ? await this.goldPreviewAd.promise : 'completed';
       this.goldPreviewAd = null;
       if (this._unloaded || status === 'cancelled') return;
       if (status !== 'completed') {

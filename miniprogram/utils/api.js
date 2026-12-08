@@ -217,7 +217,8 @@ function getHotSearch() {
   return delay(data.hotSearch, 0);
 }
 
-const APP_SETTINGS_CACHE_KEY = 'niulai_app_settings';
+// 新缓存键会丢弃旧版本中写死的广告位，避免后台清空后继续播放旧广告。
+const APP_SETTINGS_CACHE_KEY = 'niulai_app_settings_v2';
 function baseAppSettings() {
   return {
     rewardedAdEnabled: config.rewardedAdEnabled === true,
