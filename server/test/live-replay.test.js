@@ -316,6 +316,19 @@ test('origin rejection rebuilds the attempt automatically before final blocking'
   assert.equal(s.data.liveReplayJobs[123].state, 'blocked');
   assert.match(s.data.liveReplayJobs[123].error, /unsafe media origin/);
 });
+test('legacy origin block is requeued once after deployment', async t => {
+  const s = setup(t);
+  s.data.liveReplayJobs = {
+    123: { room: '123', noteId: 'n1', state: 'blocked', attempts: 1,
+      error: '视频地址不在服务器允许的来源中，请核实后配置 LIVE_REPLAY_MEDIA_ORIGINS' },
+  };
+  await s.worker.tick();
+  assert.equal(s.calls.download, 1);
+  assert.equal(s.data.liveReplayJobs[123].state, 'complete');
+  assert.equal(s.data.liveReplayJobs[123].originRecoveryAttempted, true);
+  await s.worker.tick();
+  assert.equal(s.calls.download, 1);
+});
 test('HLS parser rejects protected, incomplete, unknown-origin and unsupported streams', () => {
   const base = 'https://media.example/a/index.m3u8', allowed = new Set(['https://media.example']);
   const vod = '#EXTM3U\n#EXTINF:12,\n1.ts\n#EXT-X-ENDLIST';

@@ -309,6 +309,17 @@ function createWorker({ store = db, adapters = { media, quark, environment }, no
           const disk = JSON.parse(fs.readFileSync(saved, 'utf8'));
           if (disk.room === room.room && disk.noteId === note.id && (!current || disk.updatedAt >= current.updatedAt)) current = jobs()[room.room] = disk;
         }
+        if (current?.state === 'blocked' && current.originRecoveryAttempted !== true
+          && /LIVE_REPLAY_MEDIA_ORIGINS|视频地址不在服务器允许的来源中/.test(current.error || '')) {
+          Object.assign(current, {
+            state: 'queued',
+            error: '',
+            nextAttemptAt: 0,
+            originRecoveryAttempted: true,
+            updatedAt: now(),
+          });
+          preparationChanged = true;
+        }
         if (!current) admitReplay(data(), room, note, now());
         if (current && ACTIVE.has(current.state)) { current.state = 'queued'; current.error = ''; current.nextAttemptAt = 0; }
       }
@@ -336,7 +347,7 @@ function createWorker({ store = db, adapters = { media, quark, environment }, no
           return;
         }
         if (e.code === 'REPLAY_MEDIA_ORIGIN_BLOCKED' && (job.attempts || 0) < 3) {
-          await update(job, { state: 'queued', error: '', progress: null, nextAttemptAt: now() + 60000 });
+          await update(job, { state: 'queued', error: '', progress: null, nextAttemptAt: now() + 60000, originRecoveryAttempted: true });
           return;
         }
         if (stopping || controller.signal.aborted || /任务已停止/.test(e.message || '')) {
