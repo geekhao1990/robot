@@ -335,6 +335,10 @@ function createWorker({ store = db, adapters = { media, quark, environment }, no
           await update(job, { state: 'queued', error: '', progress: null, nextAttemptAt: now() + 30 * 60000 });
           return;
         }
+        if (e.code === 'REPLAY_MEDIA_ORIGIN_BLOCKED' && (job.attempts || 0) < 3) {
+          await update(job, { state: 'queued', error: '', progress: null, nextAttemptAt: now() + 60000 });
+          return;
+        }
         if (stopping || controller.signal.aborted || /任务已停止/.test(e.message || '')) {
           await update(job, { state: 'queued', error: '', progress: null, nextAttemptAt: 0 });
           return;
@@ -425,7 +429,7 @@ function createWorker({ store = db, adapters = { media, quark, environment }, no
   }
   return { tick, retry, reset, supplementSource, robot, environment: () => adapters.environment(new AbortController().signal),
     list: () => ({
-      version: 'replay-source-20261108',
+      version: 'replay-source-20261209',
       reviewPaused: data().settings?.reviewModeEnabled === true,
       autoWindowOpen: inReplayWindow(now()),
       sourceSync: require('./live-table-sync').getStatus(),

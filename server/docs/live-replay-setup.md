@@ -37,7 +37,7 @@ LIVE_REPLAY_BROWSER_PATH=/usr/bin/chromium
 LIVE_REPLAY_MAX_BYTES=8589934592
 ```
 
-上述媒体 origin 已于 2026-11-05 通过示例回放页只读核验。源站若改 CDN，先核实再追加精确 origin，不能放开任意地址或通配符。`LIVE_REPLAY_PLAYER_ENDPOINTS` 通常留空，程序会从回放页自动发现接口。源站再次改路由时，可填写精确的同源接口，例如 `/livetable/player?room={room}`，多个用英文逗号分隔。`LIVE_REPLAY_BROWSER_PATH` 通常留空并使用自动检测，也可配置为 `/usr/bin/chromium`。源站用户名密码复用现有 `LIVETABLE_SOURCE_*`，没有时使用 `GOLD_FINGER_SOURCE_*`；此处不重复记录密码。
+上述媒体 origin 作为固定白名单。源站改 CDN 后，从已登录回放页或播放器接口新发现的媒体域名会先做公网地址、协议和账号信息校验，再在本次任务会话内临时放行，不写入通配符配置；服务器内部地址、无法解析的域名和带账号信息的地址仍会拒绝。此类来源校验失败会自动重建源站会话并重试最多三次。`LIVE_REPLAY_PLAYER_ENDPOINTS` 通常留空，程序会从回放页自动发现接口。源站再次改路由时，可填写精确的同源接口，例如 `/livetable/player?room={room}`，多个用英文逗号分隔。`LIVE_REPLAY_BROWSER_PATH` 通常留空并使用自动检测，也可配置为 `/usr/bin/chromium`。源站用户名密码复用现有 `LIVETABLE_SOURCE_*`，没有时使用 `GOLD_FINGER_SOURCE_*`；此处不重复记录密码。
 
 可选 `QUARK_PARENT_FID` 为你选定的夸克目标目录 ID，不填由官方工具决定默认目录。`LIVE_REPLAY_WORK_DIR` 默认为服务端 `data/live-replay`（非公开目录）。默认单视频最大 8GB，磁盘需要容纳下载分片和合并结果；失败文件不会自动清理。
 

@@ -1,18 +1,75 @@
 const fs = require('node:fs');
+const dns = require('node:dns').promises;
+const net = require('node:net');
 const path = require('node:path');
 const { run, ReplayError } = require('./replay-process');
 const { getSourceCookie, isSourceLoginRequired, friendlySourceError, liveTableConfig } = require('./gold-finger-sync');
 const { parseReplayLink } = require('./live-table-link');
 
+const REPLAY_MEDIA_ORIGIN_BLOCKED = 'REPLAY_MEDIA_ORIGIN_BLOCKED';
+
 function sourceConfig() {
   return liveTableConfig();
+}
+function blockedOriginError(value, detail = '') {
+  let origin = '';
+  try { origin = new URL(value).origin; } catch {}
+  return new ReplayError(
+    `视频地址不在服务器允许的来源中${origin ? `（${origin}）` : ''}或未通过安全校验${detail ? `：${detail}` : ''}，请核实 LIVE_REPLAY_MEDIA_ORIGINS`,
+    true,
+    REPLAY_MEDIA_ORIGIN_BLOCKED,
+  );
 }
 function checkedUrl(value, base, allowed) {
   const url = new URL(value, base);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || !allowed.has(url.origin)) {
-    throw new ReplayError('视频地址不在服务器允许的来源中，请核实后配置 LIVE_REPLAY_MEDIA_ORIGINS', true);
+    throw blockedOriginError(url.href);
   }
   return url;
+}
+function privateIpv4(hostname) {
+  const parts = hostname.split('.').map(Number);
+  if (parts.length !== 4 || parts.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return true;
+  const [a, b] = parts;
+  return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127)
+    || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 168) || (a === 198 && (b === 18 || b === 19))
+    || a >= 224;
+}
+function privateIpv6(hostname) {
+  const value = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (value === '::' || value === '::1') return true;
+  const mapped = value.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mapped) return privateIpv4(mapped[1]);
+  return /^(?:fc|fd|fe8|fe9|fea|feb|ff)/i.test(value);
+}
+function privateHostname(hostname) {
+  const value = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (!value || value === 'localhost' || value.endsWith('.localhost') || value.endsWith('.local') || value.endsWith('.internal')) return true;
+  const version = net.isIP(value);
+  if (version === 4) return privateIpv4(value);
+  if (version === 6) return privateIpv6(value);
+  return false;
+}
+async function publicMediaOrigin(value, base) {
+  let url;
+  try { url = new URL(value, base); } catch { throw blockedOriginError(value, '地址格式无效'); }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw blockedOriginError(url.href, '仅允许无账号信息的 HTTP(S) 地址');
+  }
+  if (privateHostname(url.hostname)) throw blockedOriginError(url.href, '禁止访问服务器内部地址');
+  if (!net.isIP(url.hostname.replace(/^\[|\]$/g, ''))) {
+    let addresses;
+    try {
+      addresses = await dns.lookup(url.hostname.replace(/^\[|\]$/g, ''), { all: true, verbatim: true });
+    } catch (error) {
+      throw blockedOriginError(url.href, `域名无法解析（${error.code || error.message}）`);
+    }
+    if (!addresses.length || addresses.some(item => privateHostname(item.address))) {
+      throw blockedOriginError(url.href, '域名解析到服务器内部地址');
+    }
+  }
+  return url.origin;
 }
 function decodeEmbedded(value) {
   return String(value)
@@ -117,7 +174,12 @@ async function resolvePlaylist(client, candidates) {
     try {
       for (let depth = 0; depth < 4; depth++) {
         const result = await client.get(current, { timeout: 15000 });
-        const parsed = playlist(await textBody(result.response), result.url, client.allowed);
+        const text = await textBody(result.response);
+        if (client.allowMediaUrls) {
+          const references = text.split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('#'));
+          await client.allowMediaUrls(references, result.url);
+        }
+        const parsed = playlist(text, result.url, client.allowed);
         if (parsed.variant) {
           current = parsed.variant;
           if (depth === 3) throw new ReplayError('播放列表嵌套过深', true);
@@ -173,6 +235,24 @@ async function session(signal, settings = sourceConfig()) {
       throw new ReplayError(friendlySourceError(error.message), true);
     }
   };
+  const allowMediaUrl = async (value, base) => {
+    const url = new URL(value, base);
+    if (!allowed.has(url.origin)) allowed.add(await publicMediaOrigin(url.href));
+    return url;
+  };
+  const allowMediaUrls = async (values, base) => {
+    const accepted = [];
+    const rejected = [];
+    for (const value of values) {
+      try {
+        const url = await allowMediaUrl(value, base);
+        accepted.push(url.href);
+      } catch (error) {
+        rejected.push(error);
+      }
+    }
+    return { accepted, rejected };
+  };
   const get = async (value, { timeout = 120000 } = {}) => {
     let url = checkedUrl(value, origin, allowed);
     let authRetries = 0;
@@ -190,6 +270,8 @@ async function session(signal, settings = sourceConfig()) {
       if ([301,302,303,307,308].includes(response.status)) {
         await response.body?.cancel();
         if (!location) throw new ReplayError('视频重定向无效', true);
+        const next = new URL(location, url);
+        if (!allowed.has(next.origin)) await allowMediaUrl(next.href, url.href);
         url = checkedUrl(location, url, allowed);
         redirect += 1;
         continue;
@@ -203,7 +285,7 @@ async function session(signal, settings = sourceConfig()) {
     const url = checkedUrl(value, origin, allowed);
     return url.origin === origin ? sourceCookie() : '';
   };
-  return { get, allowed, origin, cookieFor };
+  return { get, allowed, origin, cookieFor, allowMediaUrl, allowMediaUrls };
 }
 async function discoverMediaUrls(client, html, page) {
   const documents = [String(html)];
@@ -277,6 +359,9 @@ async function download(room, dir, signal, progress, onPlaylistReady = () => {})
   if (!candidates.length) {
     throw new ReplayError('回放页及播放器接口未返回M3U8地址，请核对源站播放器接口', true);
   }
+  const permitted = await client.allowMediaUrls(candidates, page.url);
+  if (!permitted.accepted.length) throw mediaErrors(candidates, permitted.rejected);
+  candidates = permitted.accepted;
   const resolved = await resolvePlaylist(client, candidates);
   const parsed = resolved.parsed;
   await onPlaylistReady();
@@ -323,4 +408,5 @@ async function merge(dir, destination, duration, signal) {
 module.exports = {
   checkedUrl, mediaUrl, mediaUrls, playerEndpoints, generatedPlayerEndpoints,
   discoverMediaUrls, resolvePlaylist, playlist, session, replayPage, download, merge, sourceConfig,
+  publicMediaOrigin, REPLAY_MEDIA_ORIGIN_BLOCKED,
 };

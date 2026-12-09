@@ -1,7 +1,11 @@
 const { spawn } = require('node:child_process');
 
 class ReplayError extends Error {
-  constructor(message, blocked = false) { super(message); this.blocked = blocked; }
+  constructor(message, blocked = false, code = '') {
+    super(message);
+    this.blocked = blocked;
+    if (code) this.code = code;
+  }
 }
 // Never run shell commands or expose child output (which may contain credentials).
 function run(command, args, { signal, timeout = 120000, line = () => {} } = {}) {

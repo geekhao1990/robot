@@ -10,7 +10,8 @@ test.after(() => fs.rmSync(sourceSessionFile, { force: true }));
 const { createWorker, summary, eligible, recordManualBackfill } = require('../src/live-replay');
 const {
   checkedUrl, mediaUrl, mediaUrls, playerEndpoints, generatedPlayerEndpoints,
-  discoverMediaUrls, resolvePlaylist, playlist, session, replayPage,
+  discoverMediaUrls, resolvePlaylist, playlist, session, replayPage, publicMediaOrigin,
+  REPLAY_MEDIA_ORIGIN_BLOCKED,
 } = require('../src/replay-media');
 const { ReplayError } = require('../src/replay-process');
 const quark = require('../src/replay-quark');
@@ -296,6 +297,25 @@ test('unexpected replay failures retain their stage and error code for diagnosis
   await s.worker.tick();
   assert.match(s.data.liveReplayJobs[123].error, /任务失败（downloading，EACCES）：permission denied/);
 });
+test('origin rejection rebuilds the attempt automatically before final blocking', async t => {
+  const s = setup(t);
+  s.adapters.media.download = async () => {
+    throw new ReplayError('unsafe media origin', true, REPLAY_MEDIA_ORIGIN_BLOCKED);
+  };
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    await s.worker.tick();
+    const job = s.data.liveReplayJobs[123];
+    assert.equal(job.state, 'queued');
+    assert.equal(job.attempts, attempt);
+    assert.ok(job.nextAttemptAt > Date.parse('2026-11-08T20:00:00+08:00'));
+    job.nextAttemptAt = 0;
+    job.updatedAt += 1;
+  }
+  await s.worker.tick();
+  assert.equal(s.data.liveReplayJobs[123].attempts, 3);
+  assert.equal(s.data.liveReplayJobs[123].state, 'blocked');
+  assert.match(s.data.liveReplayJobs[123].error, /unsafe media origin/);
+});
 test('HLS parser rejects protected, incomplete, unknown-origin and unsupported streams', () => {
   const base = 'https://media.example/a/index.m3u8', allowed = new Set(['https://media.example']);
   const vod = '#EXTM3U\n#EXTINF:12,\n1.ts\n#EXT-X-ENDLIST';
@@ -309,6 +329,30 @@ test('HLS parser rejects protected, incomplete, unknown-origin and unsupported s
   assert.equal(mediaUrl('const SRC = "https://media.example/a/index.m3u8?x=1&amp;y=2";', base), base + '?x=1&y=2');
   assert.throws(() => mediaUrl('<html>登录</html>', base), /0个不同的M3U8/);
   assert.throws(() => quark.shareUrl('https://evil.example/s/abc'), /无效/);
+});
+test('new public media origins are sanitized and allowed only for the current replay session', async () => {
+  const originalFetch = global.fetch;
+  const origin = `http://course-origin-${Date.now()}.test`;
+  const media = 'https://8.8.8.8/replay.m3u8';
+  try {
+    global.fetch = async url => new Response('#EXTM3U\n#EXTINF:12,\nhttps://8.8.8.8/1.ts\n#EXT-X-ENDLIST');
+    const client = await session(new AbortController().signal, {
+      baseUrl: origin,
+      username: 'course-user',
+      password: 'course-pass',
+    });
+    await assert.rejects(client.get(media), error => error.code === REPLAY_MEDIA_ORIGIN_BLOCKED);
+    const registration = await client.allowMediaUrls([media], origin);
+    assert.deepEqual(registration.accepted, [media]);
+    assert.equal(registration.rejected.length, 0);
+    const result = await client.get(media);
+    assert.equal(result.response.status, 200);
+    assert.equal(client.allowed.has('https://8.8.8.8'), true);
+    await assert.rejects(publicMediaOrigin('http://127.0.0.1/private.m3u8'), error => error.code === REPLAY_MEDIA_ORIGIN_BLOCKED);
+    await assert.rejects(publicMediaOrigin('file:///etc/passwd'), error => error.code === REPLAY_MEDIA_ORIGIN_BLOCKED);
+  } finally {
+    global.fetch = originalFetch;
+  }
 });
 test('player page parser accepts escaped and multiple M3U8 sources and selects the complete playable stream', async () => {
   const page = 'https://course.example/livetable/play?room=257121';
