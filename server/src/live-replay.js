@@ -93,6 +93,9 @@ function processingDetail(state, job) {
   if (job?.fileId || job?.notice) return '已入队，等待生成分享链接';
   return '已入队，等待处理';
 }
+function isResetRetry(job) {
+  return job?.state === 'blocked' && /^已重置，请点击处理／重试/.test(job.error || '');
+}
 function presentation(ready, state, room, job, at) {
   if (ready || state === 'complete') return { label: '已回填', unifiedState: 'complete', phase: '', reason: '' };
   if (['failed', 'blocked'].includes(state)) {
@@ -132,7 +135,7 @@ function summary(data, note, at = Date.now()) {
   return { state, paused, room: room?.room || '', ...view, timing, progress: ACTIVE.has(state) ? job?.progress ?? null : null,
     error: view.reason, notice: job?.notice || '', updatedAt: job?.updatedAt || null,
     nextAttemptAt: state === 'failed' && job?.attempts < 3 ? job?.nextAttemptAt || null : null,
-    canRetry: !ready && !paused && eligible(room, at) && !ACTIVE.has(state),
+    canRetry: !ready && !paused && (eligible(room, at) || isResetRetry(job)) && !ACTIVE.has(state),
     canReset: !ready && !!job && ['blocked', 'failed'].includes(state),
     canPause: !ready && !!job && !paused && (ACTIVE.has(state) || state === 'queued'),
     manualSource: !!room?.manualSource,
@@ -327,7 +330,8 @@ function createWorker({ store = db, adapters = { media, quark, environment }, no
       job = Object.values(jobs()).sort((a, b) => coursePriority(roomFor(data(), a.noteId)) - coursePriority(roomFor(data(), b.noteId))).find(j => {
         if (j.paused) return false;
         const note = noteFor(j);
-        if (!note || courseState(note).livePlaybackAvailable || !eligible(roomFor(data(), j.noteId), now()) || roomFor(data(), j.noteId).room !== j.room) return false;
+        const currentRoom = roomFor(data(), j.noteId);
+        if (!note || courseState(note).livePlaybackAvailable || (!eligible(currentRoom, now()) && j.forceManualRetry !== true) || currentRoom.room !== j.room) return false;
         if (!inReplayWindow(now()) && !j.manual) return false;
         return j.state === 'queued' || (j.state === 'failed' && j.attempts < 3 && j.nextAttemptAt <= now());
       });
@@ -371,8 +375,9 @@ function createWorker({ store = db, adapters = { media, quark, environment }, no
     const note = data().notes.find(n => n.id === noteId), room = roomFor(data(), noteId);
     if (!note || !isLiveCourse(note)) throw new ReplayError('课程笔记不存在', true);
     if (courseState(note).livePlaybackAvailable) throw new ReplayError('已回填夸克链接，无需重复处理', true);
-    if (!eligible(room, now())) throw new ReplayError('上游尚未同时标记已结束和可回放，请先同步课程', true);
     let previous = jobs()[room.room];
+    const resetRetry = isResetRetry(previous);
+    if (!eligible(room, now()) && !resetRetry) throw new ReplayError('上游尚未同时标记已结束和可回放，请先同步课程', true);
     if (running || resetting || (previous && ACTIVE.has(previous.state))) throw new ReplayError('当前有任务正在处理，请稍后再试', true);
     const health = await adapters.environment(new AbortController().signal);
     if (!health.ok) throw new ReplayError(health.checks.filter(c => !c.ok).map(c => `${c.name}：${c.message}`).join('；'), true);
@@ -384,7 +389,7 @@ function createWorker({ store = db, adapters = { media, quark, environment }, no
     }
     const job = previous || { room: room.room, noteId, queuedAt:now(), attempts: 0 };
     jobs()[room.room] = job;
-    await update(job, { state: 'queued', manual: true, attempts: 0, error: '', nextAttemptAt: 0 });
+    await update(job, { state: 'queued', manual: true, forceManualRetry: !eligible(room, now()), attempts: 0, error: '', nextAttemptAt: 0 });
     return summary(data(), note, now());
   }
   async function reset(noteId) {

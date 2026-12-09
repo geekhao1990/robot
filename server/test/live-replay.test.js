@@ -329,6 +329,20 @@ test('legacy origin block is requeued once after deployment', async t => {
   await s.worker.tick();
   assert.equal(s.calls.download, 1);
 });
+test('reset replay remains manually retryable when the rolling source temporarily disappears', async t => {
+  const s = setup(t);
+  s.data.liveReplayJobs = {
+    123: { room: '123', noteId: 'n1', state: 'blocked', attempts: 0,
+      error: '已重置，请点击处理／重试', updatedAt: Date.now() },
+  };
+  Object.assign(s.data.liveTableRooms[123], { status: 1, hasReplay: false, future: true });
+  assert.equal(summary(s.data, s.data.notes[0]).canRetry, true);
+  await s.worker.retry('n1');
+  assert.equal(s.data.liveReplayJobs[123].forceManualRetry, true);
+  await s.worker.tick();
+  assert.equal(s.calls.download, 1);
+  assert.equal(s.data.liveReplayJobs[123].state, 'complete');
+});
 test('HLS parser rejects protected, incomplete, unknown-origin and unsupported streams', () => {
   const base = 'https://media.example/a/index.m3u8', allowed = new Set(['https://media.example']);
   const vod = '#EXTM3U\n#EXTINF:12,\n1.ts\n#EXT-X-ENDLIST';
