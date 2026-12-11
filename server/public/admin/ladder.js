@@ -16,6 +16,12 @@ function renderAiMedia() {
       <button class="btn-primary" onclick="switchView('ladder')">进入连板天梯图生成</button>
     </section>
     <section style="flex:1;min-width:280px;padding:24px;border:1px solid #eee;border-radius:12px;background:#fff">
+      <h3>情绪汇总图生成</h3>
+      <p class="hint" style="margin:12px 0">DeepSeek 识图 + 可编辑表格</p>
+      <p style="margin:12px 0 20px;color:#666">上传博主情绪汇总截图，提取后手动补行、删除整行，再生成1080×1412图片。</p>
+      <button class="btn-primary" onclick="switchView('sentimentSummary')">进入情绪汇总图生成</button>
+    </section>
+    <section style="flex:1;min-width:280px;padding:24px;border:1px solid #eee;border-radius:12px;background:#fff">
       <h3>暗盘榜分享图与文案</h3>
       <p id="middayRankingStatus" class="hint">午间榜状态读取中…</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0">
