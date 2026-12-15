@@ -149,6 +149,9 @@ test('结果页用三联 K 线替换旧 30 日趋势模块', () => {
   assert.match(markup, /triple-kline-layer-menu/);
   assert.match(markup, /bindtap="toggleKlineLayers"/);
   assert.doesNotMatch(markup, /triple-kline-quote|triple-kline-ma-legend/);
+  assert.match(styles, /\.triple-kline-card\s*\{[^}]*padding:\s*0[;}]/);
+  assert.match(styles, /\.triple-kline-card\s*\{[^}]*border:\s*0[;}]/);
+  assert.match(styles, /\.triple-kline-card\s*\{[^}]*border-radius:\s*0[;}]/);
   assert.match(styles, /\.triple-kline-canvas\s*\{[^}]*height:\s*244px/);
   assert.match(markup, /id="tripleKlineCanvas"/);
   assert.match(markup, /catchtouchmove="onKlineTouch"/);

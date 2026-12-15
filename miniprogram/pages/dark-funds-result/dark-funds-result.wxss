@@ -251,7 +251,7 @@ button.result-watch-button { display: inline-flex; flex: none; width: auto; min-
 .hero .header-meta, .hero .stock-code { font-family: inherit; letter-spacing: 0; font-weight: 450; }
 
 /* 三联 K 线：日 K + 成交额 + 主力净额 + 暗盘净额/累计暗盘 */
-.triple-kline-card { padding: 14rpx 14rpx 16rpx; color: #171717; background: #fff; border: 1rpx solid #e8e8e8; border-radius: 24rpx; box-sizing: border-box; }
+.triple-kline-card { padding: 0; color: #171717; background: #fff; border: 0; border-radius: 0; box-sizing: border-box; }
 .triple-kline-chart-shell { position: relative; }
 .triple-kline-topbar { display: flex; align-items: center; gap: 8rpx; height: 48rpx; margin-bottom: 12rpx; white-space: nowrap; }
 .triple-kline-window-group { flex: none; display: inline-flex; align-items: center; height: 44rpx; padding: 3rpx; background: #f5f5f5; border: 1rpx solid #ececec; border-radius: 10rpx; box-sizing: border-box; }
