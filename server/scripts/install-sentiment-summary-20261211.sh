@@ -14,8 +14,6 @@ fail() {
 }
 
 FILES=(
-  src/live-replay.js
-  src/routes/admin.js
   src/routes/ladder.js
   src/sentiment-summary.js
   public/admin/index.html
@@ -45,7 +43,7 @@ AVATARS=(
   yeren-ge.jpg
 )
 
-[[ -f "$SOURCE/src/index.js" && -d "$SOURCE/public/admin" ]] ||
+[[ -f "$SOURCE/src/routes/ladder.js" && -d "$SOURCE/public/admin" ]] ||
   fail "部署包目录不正确：$SOURCE"
 [[ -f "$APP/src/index.js" && -d "$APP/public/admin" ]] ||
   fail "线上服务目录不正确：$APP"
@@ -140,6 +138,6 @@ done
 [[ "$HEALTHY" == "1" ]] || fail "robot-api 重启后未通过情绪汇总页面健康检查"
 
 trap - EXIT
-echo "情绪汇总图功能和当前手工回填审计代码已更新。"
+echo "仅 AI 自媒体情绪汇总图功能已更新。"
 echo "robot-api 已重启并通过健康检查。"
 echo "备份：$BACKUP"

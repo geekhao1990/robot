@@ -38,7 +38,7 @@ test('底栏固定到底、安全区有高度；菜单不覆盖加号、无模�
   assert.match(read('pages/index/index.wxss'), /\.feed-scroll \{[^}]*bottom: calc\(120rpx \+ env\(safe-area-inset-bottom\)\)/);
   const app = JSON.parse(read('app.json'));
   assert.equal(app.tabBar.custom, true);
-  assert.deepEqual(app.tabBar.list.map(v => v.pagePath), ['pages/index/index','pages/tutorials/tutorials','pages/message-center/message-center','pages/profile/profile']);
+  assert.deepEqual(app.tabBar.list.map(v => v.pagePath), ['pages/index/index','pages/ai-media/index','pages/message-center/message-center','pages/profile/profile']);
   assert.equal(JSON.parse(read('pages/detail/detail.json')).usingComponents['persistent-tab-bar'], '/custom-tab-bar/index');
 });
 

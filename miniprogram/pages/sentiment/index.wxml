@@ -1,0 +1,38 @@
+<view class="panel" wx:if="{{result}}">
+  <view class="head">本次生成 · {{date}}</view>
+  <image class="result" src="{{result}}" mode="widthFix" bindtap="enlarge"/>
+  <button bindtap="save">保存高清图片到相册</button>
+  <view class="note">图片暂存 24 小时，继续编辑请向下滑动</view>
+</view>
+<view class="panel">
+  <view class="head">选择模板 <text>往期示例 · 12 月 11 日</text></view>
+  <view class="choices">
+    <view wx:for="{{templates}}" wx:key="key" class="choice {{index===selected?'selected':''}}" data-i="{{index}}" bindtap="choose">
+      <image src="{{item.url}}" mode="aspectFit"/><view>{{item.name}}</view>
+    </view>
+  </view>
+  <view class="note">{{templates[selected].hint}}</view>
+  <view class="action" data-i="{{selected}}" bindtap="preview">放大查看往期示例 ›</view>
+</view>
+<view wx:if="{{loading}}" class="note">正在加载榜单…</view>
+<view wx:elif="{{message}}" class="note" bindtap="load">{{message}}</view>
+<block wx:else>
+  <view class="head outside">{{date}} <text>{{count}} / {{rows.length}} 人</text></view>
+  <view class="tools"><text bindtap="restore">恢复已删除行</text><text bindtap="reset">恢复默认内容</text></view>
+  <block wx:for="{{rows}}" wx:key="id">
+    <view class="panel" wx:if="{{!item.removed}}">
+      <view class="person">
+        <image wx:if="{{item.avatar}}" src="{{item.avatar}}" mode="aspectFill"/>
+        <view class="name">{{item.name}}</view>
+        <text>{{item.change}}</text>
+        <text class="delete" data-i="{{index}}" bindtap="remove">删除</text>
+      </view>
+      <view class="facts">实力 {{item.strength||'—'}}　今日 {{item.performance||'—'}}　{{item.recentState}}</view>
+      <input placeholder="写一句吐槽，最多 30 字" value="{{item.mentalState}}" maxlength="30" disabled="{{busy}}" data-i="{{index}}" bindinput="edit"/>
+    </view>
+  </block>
+  <view class="bottom">
+    <view class="note">每天可生成 {{limit}} 次 · 修改的吐槽需通过微信审核</view>
+    <button disabled="{{busy}}" loading="{{busy}}" bindtap="generate">{{busy?'审核及绘图中…':'生成高清贴图'}}</button>
+  </view>
+</block>

@@ -1,0 +1,9 @@
+page{background:#f6f7fa;color:#191c26}
+.intro{margin:52rpx 32rpx 26rpx;font-size:42rpx;font-weight:700}
+.feature{margin:0 28rpx;padding:40rpx 32rpx;border-radius:32rpx;background:linear-gradient(130deg,#161c32,#34415d);display:flex;align-items:center;color:white;overflow:hidden}
+.desc{flex:1;padding-right:20rpx}
+.tag{color:#ffd88a;font-size:23rpx;letter-spacing:3rpx}
+.title{font-size:43rpx;font-weight:700;margin:16rpx 0}
+.hint{font-size:26rpx;color:#d5dceb;line-height:1.6;margin-bottom:35rpx}
+.go{display:inline-block;background:#ff3653;padding:18rpx 32rpx;border-radius:48rpx;font-size:28rpx;font-weight:600}
+image{width:226rpx;height:302rpx;transform:rotate(5deg);border-radius:10rpx;box-shadow:0 14rpx 36rpx #10152b}

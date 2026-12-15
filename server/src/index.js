@@ -19,6 +19,7 @@ const { reviewModeApplies } = require('./util');
 const router = createRouter();
 require('./routes/public')(router, HttpError);
 require('./routes/ladder')(router, HttpError);
+require('./sentiment-studio').register(router);
 require('./routes/fund-article')(router, HttpError);
 require('./routes/app')(router, HttpError);
 require('./routes/message')(router, HttpError);
@@ -107,7 +108,7 @@ const server = http.createServer((req, res) => {
   let ladderBytes = 0;
   let ladderTooLarge = false;
   req.on('data', (chunk) => {
-    if (pathname.startsWith('/api/admin/ladder/')) {
+    if (pathname.startsWith('/api/admin/ladder/') || pathname.startsWith('/api/sentiment/')) {
       ladderBytes += chunk.length;
       if (ladderBytes > 1200000) { ladderTooLarge = true; chunks.length = 0; return; }
     }

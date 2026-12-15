@@ -1,0 +1,22 @@
+page{background:#f5f6f8;color:#1d2230;padding:12rpx 24rpx calc(218rpx + env(safe-area-inset-bottom));font-size:28rpx}
+.panel{margin:16rpx 0;padding:26rpx;background:white;border-radius:24rpx}
+.head,.person,.tools,.choices{display:flex;align-items:center;justify-content:space-between}
+.head{font-size:33rpx;font-weight:700}
+.head text,.note,.facts{font-size:24rpx;font-weight:400;color:#737987}
+.choices{margin:24rpx 0 14rpx}
+.choice{box-sizing:border-box;width:24%;font-size:23rpx;text-align:center;border:3rpx solid transparent;border-radius:14rpx;padding:6rpx 4rpx 12rpx}
+.choice image{width:100%;height:185rpx;border-radius:8rpx;margin-bottom:6rpx}
+.selected{border-color:#ff3451;background:#fff3f5;color:#dd1737;font-weight:600}
+.action,.tools,.delete{color:#d52546;font-size:25rpx}
+.note,.action{text-align:center;padding:10rpx 0}
+.outside{margin:38rpx 8rpx 14rpx}
+.tools{margin:0 8rpx;padding:10rpx 0}
+.person image{width:68rpx;height:68rpx;border-radius:50%;margin-right:16rpx}
+.name{flex:1;font-weight:700;font-size:31rpx}
+.delete{padding:14rpx 0 14rpx 34rpx}
+.facts{margin:16rpx 0;line-height:1.6}
+input{background:#f5f6f9;border-radius:12rpx;padding:18rpx;font-size:28rpx}
+.bottom{position:fixed;bottom:0;left:0;right:0;background:white;padding:10rpx 30rpx calc(16rpx + env(safe-area-inset-bottom));box-shadow:0 -8rpx 35rpx #1e284809}
+button{background:#ff294b;color:white;font-weight:600;font-size:31rpx;border-radius:48rpx;width:100%!important}
+button:after{border:none}
+.result{width:100%;margin:22rpx 0}
