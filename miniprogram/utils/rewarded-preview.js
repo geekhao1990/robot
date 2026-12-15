@@ -1,5 +1,4 @@
-// This preview is unlocked only by the SDK's explicit completion callback.
-// Unlike ordinary query ads, unavailable/failed ads must not unlock it.
+// Return an explicit status so callers can grant access when no ad is available.
 function showRewardedPreview(wxApi, adUnitId) {
   let ad, timer, done = false, resolveResult;
   const promise = new Promise(resolve => { resolveResult = resolve; });

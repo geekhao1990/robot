@@ -165,32 +165,43 @@ Page({
   },
 
   createGoldInterstitialAd(adUnitId) {
-    if (this._goldInterstitialAd || !wx.createInterstitialAd) return;
-    this._goldInterstitialAd = wx.createInterstitialAd({ adUnitId });
-    this._goldInterstitialAd.onClose(() => {
-      this._goldInterstitialShowing = false;
-      const done = this._goldInterstitialRefreshDone;
-      this._goldInterstitialRefreshDone = null;
-      if (done) done(true);
-    });
-    this._goldInterstitialAd.onError((error) => {
-      this._goldInterstitialShowing = false;
-      console.error('[GoldInterstitialAd]', error);
-      const done = this._goldInterstitialRefreshDone;
-      this._goldInterstitialRefreshDone = null;
-      // 广告拉取失败不阻断业务刷新。
-      if (done) done(true);
-    });
+    if (this._goldInterstitialAd || typeof wx.createInterstitialAd !== 'function') return;
+    try {
+      const ad = wx.createInterstitialAd({ adUnitId });
+      if (!ad) return;
+      this._goldInterstitialAd = ad;
+      ad.onClose(() => {
+        this._goldInterstitialShowing = false;
+        const done = this._goldInterstitialRefreshDone;
+        this._goldInterstitialRefreshDone = null;
+        if (done) done(true);
+      });
+      ad.onError((error) => {
+        this._goldInterstitialShowing = false;
+        console.error('[GoldInterstitialAd]', error);
+        const done = this._goldInterstitialRefreshDone;
+        this._goldInterstitialRefreshDone = null;
+        // 广告拉取失败不阻断业务刷新。
+        if (done) done(true);
+      });
+    } catch (error) {
+      this._goldInterstitialAd = null;
+      console.error('[GoldInterstitialAd:create]', error);
+    }
   },
 
   showGoldInterstitialAd() {
-    if (!this._goldInterstitialAd || this._goldInterstitialShowing) return Promise.resolve(false);
+    const ad = this._goldInterstitialAd;
+    if (!ad || this._goldInterstitialShowing) return Promise.resolve(false);
     this._goldInterstitialShowing = true;
-    return this._goldInterstitialAd.show().then(() => true).catch((error) => {
-      this._goldInterstitialShowing = false;
-      console.error('[GoldInterstitialAd:show]', error);
-      return false;
-    });
+    return Promise.resolve()
+      .then(() => ad.show())
+      .then(() => true)
+      .catch((error) => {
+        this._goldInterstitialShowing = false;
+        console.error('[GoldInterstitialAd:show]', error);
+        return false;
+      });
   },
 
   showGoldInterstitialForRefresh() {
@@ -213,20 +224,30 @@ Page({
   },
 
   createGoldRewardedAd(adUnitId) {
-    if (this._goldRewardedAd || !wx.createRewardedVideoAd) return;
-    this._goldRewardedAd = wx.createRewardedVideoAd({ adUnitId });
-    this._goldRewardedAd.onClose((result) => {
-      // 只有 SDK 明确确认完整播放才可查看。
-      this.finishGoldRewardedAd(!!result && result.isEnded === true);
-      if (this._goldRewardedAd) this._goldRewardedAd.load().catch(() => {});
-    });
-    this._goldRewardedAd.onError((error) => {
-      console.error('[GoldRewardedVideoAd]', error);
-      this.finishGoldRewardedAd(false);
-    });
-    this._goldRewardedAd.load().catch((error) => {
-      console.error('[GoldRewardedVideoAd:load]', error);
-    });
+    if (this._goldRewardedAd || this._goldRewardedAdUnavailable
+      || typeof wx.createRewardedVideoAd !== 'function') return;
+    try {
+      const ad = wx.createRewardedVideoAd({ adUnitId });
+      if (!ad) {
+        this._goldRewardedAdUnavailable = true;
+        return;
+      }
+      this._goldRewardedAd = ad;
+      ad.onClose((result) => {
+        // 用户主动提前关闭时仍不授予访问；只有 SDK 明确确认完整播放才可查看。
+        this.finishGoldRewardedAd(!!result && result.isEnded === true);
+      });
+      ad.onError((error) => {
+        console.error('[GoldRewardedVideoAd]', error);
+        // 广告位无填充或 SDK 异常时直接放行，避免把用户退回上一页。
+        this._goldRewardedAdUnavailable = true;
+        this.finishGoldRewardedAd(true);
+      });
+    } catch (error) {
+      console.error('[GoldRewardedVideoAd:create]', error);
+      this._goldRewardedAd = null;
+      this._goldRewardedAdUnavailable = true;
+    }
   },
 
   finishGoldRewardedAd(shouldRefresh = true) {
@@ -238,8 +259,9 @@ Page({
   },
 
   showGoldRewardedAd() {
-    // 广告不可用时不放行。
-    if (!this._goldRewardedAd) { wx.showToast({title:'激励广告暂不可用，请稍后再试',icon:'none'}); return Promise.resolve(false); }
+    // 没有可用广告位或无法创建 SDK 实例时直接放行。
+    const ad = this._goldRewardedAd;
+    if (this._goldRewardedAdUnavailable || !ad) return Promise.resolve(true);
     return new Promise((resolve) => {
       let finished = false;
       const done = (shouldRefresh) => {
@@ -248,16 +270,23 @@ Page({
         resolve(shouldRefresh !== false);
       };
       this._goldRewardedAdDone = done;
-      // SDK 没有响应时结束等待，不授予访问。
-      this._goldRewardedAdTimer = setTimeout(() => this.finishGoldRewardedAd(false), 8000);
-      const show = () => this._goldRewardedAd.show().then(() => {
-        if (this._goldRewardedAdTimer) clearTimeout(this._goldRewardedAdTimer);
-        this._goldRewardedAdTimer = null;
-      });
-      show().catch((error) => {
-        console.error('[GoldRewardedVideoAd:show]', error);
-        this.finishGoldRewardedAd(false);
-      });
+      // SDK 没有响应时同样视为无广告可用，直接放行。
+      this._goldRewardedAdTimer = setTimeout(() => this.finishGoldRewardedAd(true), 8000);
+      Promise.resolve()
+        .then(() => (typeof ad.load === 'function' ? ad.load() : undefined))
+        .then(() => {
+          if (finished) return;
+          return ad.show();
+        })
+        .then(() => {
+          if (this._goldRewardedAdTimer) clearTimeout(this._goldRewardedAdTimer);
+          this._goldRewardedAdTimer = null;
+        })
+        .catch((error) => {
+          console.error('[GoldRewardedVideoAd:unavailable]', error);
+          this._goldRewardedAdUnavailable = true;
+          this.finishGoldRewardedAd(true);
+        });
     });
   },
 

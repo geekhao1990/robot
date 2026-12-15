@@ -1071,10 +1071,12 @@ Page({
       const status = rewardedRequired ? await this.goldPreviewAd.promise : 'completed';
       this.goldPreviewAd = null;
       if (this._unloaded || status === 'cancelled') return;
-      if (status !== 'completed') {
-        wx.showToast({ title: status === 'skipped' ? '完整观看广告后可查看' : '广告暂不可用，请稍后重试', icon: 'none' });
+      if (status === 'skipped') {
+        wx.showToast({ title: '完整观看广告后可查看', icon: 'none' });
         return;
       }
+      // completed 和 unavailable 都继续查看；没有激励广告时直接放行。
+      if (status !== 'completed' && status !== 'unavailable') return;
       const payload = await api.getGoldFingerPreview();
       if (this._unloaded) return;
       const record = payload && payload.record;

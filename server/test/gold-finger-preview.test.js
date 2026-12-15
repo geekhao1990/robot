@@ -37,7 +37,7 @@ test('金手指预览：必须明确完整播放；提前关闭、缺失结果�
   }
 });
 
-test('广告不可用、加载失败、展示失败和超时均不放行；离开页取消', async () => {
+test('广告不可用、加载失败、展示失败和超时返回 unavailable；离开页取消', async () => {
   for (const options of [{ noSdk: true }, { id: 'adunit-xxxxxxxx' }, { failLoad: true }, { failShow: true }]) {
     assert.equal(await adHarness(options).run.promise, 'unavailable');
   }
@@ -128,15 +128,25 @@ test('后台金手指广告位为空时直接请求预览，不创建或等待�
   assert.equal(page.data.goldPreviewLoading, false);
 });
 
-test('中途关闭或失败不请求接口，返回页面不晚弹；空数据和网络错误可重试', async () => {
-  for (const status of ['skipped', 'unavailable']) {
-    const { page, calls, complete } = pageHarness();
-    const pending = page.openGoldPreview();
-    await tick(); complete(status); await pending;
-    assert.equal(calls.preview, 0);
-    assert.equal(page.data.goldPreviewModal, false);
-    assert.equal(page.data.goldPreviewLoading, false);
-  }
+test('主动提前关闭不请求接口；广告不可用时直接放行', async () => {
+  const skipped = pageHarness();
+  const pendingSkip = skipped.page.openGoldPreview();
+  await tick(); skipped.complete('skipped'); await pendingSkip;
+  assert.equal(skipped.calls.preview, 0);
+  assert.equal(skipped.page.data.goldPreviewModal, false);
+  assert.equal(skipped.page.data.goldPreviewLoading, false);
+  assert.deepEqual(skipped.calls.toast, ['完整观看广告后可查看']);
+
+  const unavailable = pageHarness();
+  const pendingUnavailable = unavailable.page.openGoldPreview();
+  await tick(); unavailable.complete('unavailable'); await pendingUnavailable;
+  assert.equal(unavailable.calls.preview, 1);
+  assert.equal(unavailable.page.data.goldPreviewModal, true);
+  assert.equal(unavailable.page.data.goldPreviewLoading, false);
+  assert.deepEqual(unavailable.calls.toast, []);
+});
+
+test('返回页面不晚弹；空数据和网络错误可重试', async () => {
   const unloading = pageHarness();
   const pending = unloading.page.openGoldPreview();
   await tick(); unloading.page.onUnload(); await pending;
