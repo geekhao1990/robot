@@ -141,8 +141,15 @@ test('金额、量能、涨跌幅和 G/S 文案沿用源站规则', () => {
 
 test('结果页用三联 K 线替换旧 30 日趋势模块', () => {
   const markup = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.wxml'), 'utf8');
+  const styles = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.wxss'), 'utf8');
   assert.doesNotMatch(markup, /30日主力趋势与 GS 信号/);
-  assert.match(markup, /日 K · G\/S 信号 · 主力与暗盘资金/);
+  assert.doesNotMatch(markup, /period-trend-card|3日5日暗盘趋势/);
+  assert.doesNotMatch(markup, /triple-kline-toolbar|triple-kline-chip/);
+  assert.match(markup, /triple-kline-window-group/);
+  assert.match(markup, /triple-kline-layer-menu/);
+  assert.match(markup, /bindtap="toggleKlineLayers"/);
+  assert.doesNotMatch(markup, /triple-kline-quote|triple-kline-ma-legend/);
+  assert.match(styles, /\.triple-kline-canvas\s*\{[^}]*height:\s*244px/);
   assert.match(markup, /id="tripleKlineCanvas"/);
   assert.match(markup, /catchtouchmove="onKlineTouch"/);
 });
@@ -171,7 +178,12 @@ test('页面初始化三联 K 线并支持切换窗口和副图模式', () => {
   assert.equal(page.data.klineHasData, true);
   assert.equal(page.data.klineWindow, 30);
   assert.equal(page.data.klineSubMode, 'flow');
+  assert.equal(page.data.klineLayersOpen, false);
   assert.equal(page.data.klineView.date, dateAt(6));
+  page.toggleKlineLayers();
+  assert.equal(page.data.klineLayersOpen, true);
+  page.toggleKlineLayers();
+  assert.equal(page.data.klineLayersOpen, false);
   page.switchKlineWindow({ currentTarget: { dataset: { days: 60 } } });
   assert.equal(page.data.klineWindow, 60);
   assert.equal(page.data.klineHasGs, true);
@@ -199,7 +211,7 @@ test('三联 K 线画布支持 120 日、量能、全撑压和十字光标', () 
     days: historyDays.slice(-7),
     kline,
   }, 120);
-  const canvas = createCanvas(375, 504);
+  const canvas = createCanvas(375, 244);
   assert.doesNotThrow(() => context.renderTripleKlineChart(canvas.getContext('2d'), 375, {
     model,
     selectedDate: dateAt(119),
@@ -211,6 +223,58 @@ test('三联 K 线画布支持 120 日、量能、全撑压和十字光标', () 
     showGs: true,
     subMode: 'volume',
   }));
+});
+
+test('十字线切换日期时画布行情和副图读数槽位不移动', () => {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const filename = require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.js');
+  const pageContext = { Page() {}, console, require: name => name.includes('dark-fund-kline') ? require('../../miniprogram/utils/dark-fund-kline') : {} };
+  vm.createContext(pageContext);
+  vm.runInContext(fs.readFileSync(filename, 'utf8'), pageContext);
+  const historyDays = Array.from({ length: 30 }, (_, index) => ({
+    tradeDate: dateAt(index),
+    main: index % 2 ? 12345678 : -8765432,
+    grey: index % 3 ? 4567890 : -3456789,
+    listed: 1,
+    gs: index % 4 + 1,
+  }));
+  const model = buildKlineModel({
+    tradeDate: dateAt(29),
+    historyDays,
+    days: historyDays.slice(-7),
+    kline: normalizeCloseKline(klineFixture(30)),
+  }, 30);
+  const canvas = createCanvas(375, 244);
+  const context = canvas.getContext('2d');
+  const fixedRows = new Set([135, 169, 203]);
+  const captureSlotPositions = (selectedDate) => {
+    const calls = [];
+    const originalFillText = context.fillText.bind(context);
+    context.fillText = (text, x, y, ...rest) => {
+      calls.push({ text, x, y });
+      return originalFillText(text, x, y, ...rest);
+    };
+    pageContext.renderTripleKlineChart(context, 375, {
+      model,
+      selectedDate,
+      touchY: 120,
+      showMa: true,
+      showSr: true,
+      showSignals: true,
+      showExtended: false,
+      showGs: true,
+    });
+    context.fillText = originalFillText;
+    return calls
+      .filter(call => call.y < 40 || fixedRows.has(Math.round(call.y)))
+      .map(call => ({ text: call.text, x: call.x }));
+  };
+  const first = captureSlotPositions(dateAt(0));
+  const second = captureSlotPositions(dateAt(29));
+  assert.equal(first.length, 26);
+  assert.equal(second.length, first.length);
+  assert.deepEqual(second.map(call => call.x), first.map(call => call.x));
+  assert.notDeepEqual(second.map(call => call.text), first.map(call => call.text));
 });
 
 test('旧订单缺少 K 线时自动调用补拉接口并重绘', async () => {

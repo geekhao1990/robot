@@ -161,19 +161,19 @@ test('历史日弹窗不套用新的一日分区比例', () => {
   assert.equal(bars[0].text, '-7407.6');
 });
 
-test('周期共用分区样式，趋势使用独立选项卡且位于30日趋势前', () => {
+test('周期共用分区样式，移除3日5日趋势卡并保留三联K线', () => {
   const { page, context } = loadPage();
   page.showDayFlowInfo();
   assert.match(context.modal.content, /左侧两柱共用刻度/);
   assert.equal(context.modal.showCancel, false);
   const markup = resultMarkup();
   assert.match(markup, /wx:if="\{\{flowHasData\}\}" class="one-day-flow"/);
-  assert.match(markup, /class="card period-trend-card"/);
-  assert.match(markup, /3日5日暗盘趋势/);
-  assert.match(markup, /wx:if="\{\{trendView === item.size\}\}"/);
-  assert.ok(markup.indexOf('period-trend-card') < markup.indexOf('card triple-kline-card'));
+  assert.doesNotMatch(markup, /class="card period-trend-card"/);
+  assert.doesNotMatch(markup, /3日5日暗盘趋势/);
+  assert.doesNotMatch(markup, /trend-canvas/);
+  assert.match(markup, /class="card triple-kline-card"/);
+  assert.match(markup, /class="triple-kline-window-group"/);
   assert.doesNotMatch(markup, /30日主力趋势与 GS 信号/);
-  assert.match(markup, /id="\{\{item.id\}\}" class="trend-canvas"/);
   assert.match(markup, /one-day-zero main/);
   assert.match(markup, /one-day-zero retail/);
 });
