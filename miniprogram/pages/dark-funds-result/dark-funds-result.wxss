@@ -249,3 +249,65 @@ button.result-watch-button { display: inline-flex; flex: none; width: auto; min-
 .period-preview image { display: block; flex: none; }
 .period-flow-canvas { position: fixed; left: -2400px; top: 0; width: 480px; height: 450px; pointer-events: none; }
 .hero .header-meta, .hero .stock-code { font-family: inherit; letter-spacing: 0; font-weight: 450; }
+
+/* 三联 K 线：日 K + 主力资金/成交额 + 暗盘资金/累计暗盘 */
+.triple-kline-card { padding: 24rpx 0 20rpx; color: #171717; }
+.triple-kline-heading { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-bottom: 18rpx; }
+.triple-kline-heading .detail-title { margin: 0; color: #171717; font-size: 30rpx; font-weight: 800; line-height: 1.35; }
+.triple-kline-heading-date { flex: none; color: #737373; font-family: "Bahnschrift", "PingFang SC", sans-serif; font-size: 22rpx; }
+.triple-kline-toolbar { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 10rpx 14rpx; margin-bottom: 14rpx; }
+.triple-kline-controls, .triple-kline-ranges { display: flex; align-items: center; flex-wrap: wrap; gap: 8rpx; }
+.triple-kline-ranges { margin-left: auto; }
+.triple-kline-chip { display: inline-flex; align-items: center; justify-content: center; height: 44rpx; padding: 0 16rpx; color: #737373; font-size: 21rpx; font-weight: 500; line-height: 1; background: #fff; border: 1rpx solid #e5e5e5; border-radius: 10rpx; box-sizing: border-box; }
+.triple-kline-chip.active { color: #fff; background: #171717; border-color: #171717; }
+.triple-kline-mode-group, .triple-kline-window-group { display: inline-flex; align-items: center; height: 46rpx; padding: 3rpx; background: #f5f5f5; border: 1rpx solid #e5e5e5; border-radius: 10rpx; box-sizing: border-box; }
+.triple-kline-mode, .triple-kline-window { display: inline-flex; align-items: center; justify-content: center; height: 36rpx; padding: 0 11rpx; color: #737373; font-family: "Bahnschrift", "PingFang SC", sans-serif; font-size: 20rpx; font-weight: 500; line-height: 1; border-radius: 7rpx; }
+.triple-kline-mode.active, .triple-kline-window.active { color: #171717; background: #fff; box-shadow: 0 2rpx 6rpx rgba(0, 0, 0, .12); }
+.triple-kline-info { display: inline-flex; align-items: center; justify-content: center; width: 44rpx; height: 44rpx; color: #737373; font-family: Georgia, serif; font-size: 24rpx; font-weight: 700; border: 1rpx solid #e5e5e5; border-radius: 50%; box-sizing: border-box; }
+.triple-kline-quote { display: flex; align-items: center; flex-wrap: wrap; gap: 8rpx 12rpx; margin-bottom: 10rpx; color: #737373; font-family: "Bahnschrift", "PingFang SC", sans-serif; font-size: 21rpx; line-height: 1.5; }
+.triple-kline-quote-date { color: #171717; font-weight: 700; }
+.triple-kline-close { color: #171717; font-weight: 600; }
+.triple-kline-change.up, .triple-kline-card .up { color: #D61B22!important; }
+.triple-kline-change.down, .triple-kline-card .down { color: #0A7F55!important; }
+.triple-kline-change.flat, .triple-kline-card .flat { color: #737373!important; }
+.triple-kline-card .amber { color: #b45309!important; }
+.triple-kline-card .sky { color: #0284c7!important; }
+.triple-kline-card .stop { color: #ea580c!important; }
+.triple-kline-card .purple { color: #7c3aed!important; }
+.triple-kline-card .plain, .triple-kline-card .muted { color: #475569!important; }
+.triple-kline-gs { display: inline-flex; align-items: center; height: 34rpx; padding: 0 10rpx; font-size: 19rpx; font-weight: 700; line-height: 1; border: 1rpx solid #e5e5e5; border-radius: 7rpx; box-sizing: border-box; }
+.triple-kline-gs.up { color: #D61B22; background: rgba(214, 27, 34, .09); border-color: rgba(214, 27, 34, .30); }
+.triple-kline-gs.down { color: #0A7F55; background: rgba(10, 127, 85, .09); border-color: rgba(10, 127, 85, .30); }
+.triple-kline-gs.up.trigger { color: #fff!important; background: #D61B22; border-color: #D61B22; }
+.triple-kline-gs.down.trigger { color: #fff!important; background: #0A7F55; border-color: #0A7F55; }
+.triple-kline-warning { display: inline-flex; align-items: center; height: 34rpx; padding: 0 8rpx; color: #b45309; font-size: 19rpx; font-weight: 600; line-height: 1; background: #fffbeb; border: 1rpx solid #fcd34d; border-radius: 7rpx; box-sizing: border-box; }
+.triple-kline-tag { display: inline-flex; align-items: center; height: 34rpx; padding: 0 8rpx; font-size: 18rpx; font-weight: 600; line-height: 1; border: 1rpx solid #e5e5e5; border-radius: 7rpx; box-sizing: border-box; }
+.triple-kline-tag.up { color: #D61B22; background: rgba(214, 27, 34, .08); border-color: rgba(214, 27, 34, .28); }
+.triple-kline-tag.down { color: #0A7F55; background: rgba(10, 127, 85, .08); border-color: rgba(10, 127, 85, .28); }
+.triple-kline-tag.amber { color: #b45309; background: #fffbeb; border-color: #fcd34d; }
+.triple-kline-tag.purple { color: #7c3aed; background: rgba(124, 58, 237, .08); border-color: rgba(124, 58, 237, .28); }
+.triple-kline-flow-quote { display: inline-flex; align-items: center; gap: 3rpx; }
+.triple-kline-adjust { margin-left: auto; color: #737373; font-size: 20rpx; }
+.triple-kline-ma-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 8rpx 18rpx; margin: 6rpx 0 10rpx; color: #737373; font-family: "Bahnschrift", "PingFang SC", sans-serif; font-size: 20rpx; }
+.triple-kline-ma-item { display: inline-flex; align-items: center; gap: 6rpx; }
+.triple-kline-ma-line { width: 20rpx; height: 4rpx; border-radius: 4rpx; }
+.triple-kline-levels { display: flex; align-items: center; flex-wrap: wrap; gap: 8rpx 14rpx; margin: 8rpx 0 12rpx; padding: 10rpx 12rpx; background: #fafafa; border: 1rpx solid #e5e5e5; border-radius: 12rpx; font-family: "Bahnschrift", "PingFang SC", sans-serif; font-size: 20rpx; }
+.triple-kline-level { display: inline-flex; align-items: center; height: 34rpx; padding: 0 9rpx; font-weight: 600; line-height: 1; border: 1rpx solid currentColor; border-radius: 6rpx; box-sizing: border-box; }
+.triple-kline-level.sky { color: #0369a1; background: rgba(14, 165, 233, .09); border-color: rgba(14, 165, 233, .30); }
+.triple-kline-level.amber { color: #b45309; background: #fffbeb; border-color: #fcd34d; }
+.triple-kline-level.stop { color: #ea580c; background: rgba(234, 88, 12, .07); border-color: rgba(234, 88, 12, .25); }
+.triple-kline-level.muted { color: #737373; background: #fff; border-color: #e5e5e5; }
+.triple-kline-canvas-wrap { width: 100%; overflow: hidden; background: #fff; border: 1rpx solid #e5e5e5; border-radius: 16rpx; box-sizing: border-box; }
+.triple-kline-canvas { display: block; width: 100%; height: 504px; }
+.triple-kline-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16rpx; min-height: 180rpx; color: #737373; font-size: 24rpx; border: 1rpx dashed #e5e5e5; border-radius: 16rpx; }
+.triple-kline-retry { display: inline-flex; align-items: center; justify-content: center; height: 48rpx; padding: 0 24rpx; color: #171717; font-size: 22rpx; font-weight: 600; background: #fff; border: 1rpx solid #d4d4d4; border-radius: 24rpx; }
+.triple-kline-info-sheet { max-height: 90vh; overflow-y: auto; }
+.triple-kline-info-title { color: #171717; font-size: 34rpx; font-weight: 800; }
+.triple-kline-info-subtitle { margin: 8rpx 0 24rpx; color: #737373; font-size: 23rpx; }
+.triple-kline-info-block { margin-bottom: 20rpx; padding: 20rpx; background: #fafafa; border: 1rpx solid #e5e5e5; border-radius: 20rpx; }
+.triple-kline-info-heading { margin-bottom: 14rpx; color: #171717; font-size: 25rpx; font-weight: 700; }
+.triple-kline-info-row { display: flex; align-items: flex-start; gap: 16rpx; margin-top: 10rpx; color: #737373; font-size: 22rpx; line-height: 1.65; }
+.triple-kline-info-row > text:first-child { flex: 0 0 150rpx; font-weight: 700; }
+.triple-kline-info-inline { display: flex; flex-direction: column; gap: 8rpx; font-size: 22rpx; line-height: 1.6; }
+.triple-kline-info-close { width: 100%; margin: 10rpx 0 0; padding: 22rpx; color: #fff; font-size: 28rpx; line-height: 1.4; background: #171717; border-radius: 16rpx; }
+.triple-kline-info-close::after { border: 0; }

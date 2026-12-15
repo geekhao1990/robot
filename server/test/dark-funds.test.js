@@ -49,6 +49,11 @@ function setup(options = {}) {
     '../trading-date': options.legacyTradingDate ? { ...require('../src/trading-date'), isTradingTime: undefined } : require('../src/trading-date'), '../dark-fund-orders': require('../src/dark-fund-orders'),
     '../dark-fund-close': {
       fetchCloseDarkFund: fetchCloseStub,
+      fetchCloseKline: options.fetchCloseKline || (async () => ({
+        bars: [{ date: '2026-09-30', open: 10, high: 11, low: 9, close: 10.5 }],
+        quantBars: [], latest: null, priceDecimals: 2, srLadder: null,
+        signals: { events: [], riskVolDump: false }, trendLine: [], isIntradayEstimate: false, adjustLabel: '前复权',
+      })),
       isReusableCloseResult: options.isReusableCloseResult || require('../src/dark-fund-close').isReusableCloseResult,
       nextTradingOpenAt: require('../src/dark-fund-close').nextTradingOpenAt,
     },
@@ -691,4 +696,25 @@ test('legacy free-query endpoint ignores expired gold rights but preserves authe
   const again=await call('POST','/api/dark-funds/orders/gold',body);
   assert.equal(again.duplicate,true);
   assert.equal((await call('GET','/api/dark-funds/trade-date')).goldDarkFundAvailable,false);
+});
+
+test('K 线补拉接口要求登录并在短时间内复用缓存', async () => {
+  let fetchCount = 0;
+  const { call } = setup({
+    fetchCloseKline: async (stockCode) => {
+      fetchCount += 1;
+      assert.equal(stockCode, '600105');
+      return {
+        bars: [{ date: '2026-09-30', open: 10, high: 11, low: 9, close: 10.5 }],
+        quantBars: [], latest: null, priceDecimals: 2, srLadder: null,
+        signals: { events: [], riskVolDump: false }, trendLine: [], isIntradayEstimate: false, adjustLabel: '前复权',
+      };
+    },
+  });
+  await assert.rejects(call('GET', '/api/dark-funds/kline', {}, 'Bearer invalid', {}, { stockCode: '600105' }), { status: 401 });
+  const first = await call('GET', '/api/dark-funds/kline', {}, 'Bearer u1', {}, { stockCode: '600105' });
+  const second = await call('GET', '/api/dark-funds/kline', {}, 'Bearer u1', {}, { stockCode: '600105' });
+  assert.equal(first.kline.bars.length, 1);
+  assert.equal(second.kline.bars[0].close, 10.5);
+  assert.equal(fetchCount, 1);
 });

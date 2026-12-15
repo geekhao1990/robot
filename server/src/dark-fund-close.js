@@ -107,6 +107,131 @@ function validTradeDate(value) {
     && isTradingDay(date);
 }
 
+function validIsoDate(value) {
+  const date = String(value || '').trim();
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date)
+    && Number.isFinite(parsed.getTime())
+    && parsed.toISOString().slice(0, 10) === date;
+}
+
+function optionalFinite(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function normalizeKlineBar(item) {
+  if (!item || typeof item !== 'object') return null;
+  const date = String(item.date || item.trade_date || item.time || '').trim();
+  if (!validIsoDate(date)) return null;
+  const open = optionalFinite(item.open);
+  const high = optionalFinite(item.high);
+  const low = optionalFinite(item.low);
+  const close = optionalFinite(item.close);
+  if ([open, high, low, close].some((value) => value === null) || high < low) return null;
+  return { date, open, high, low, close };
+}
+
+function normalizeQuantBar(item) {
+  if (!item || typeof item !== 'object') return null;
+  const date = String(item.date || item.trade_date || item.time || '').trim();
+  if (!validIsoDate(date)) return null;
+  const row = { date };
+  [
+    ['ema10', 'ema10'], ['ema20', 'ema20'], ['ema50', 'ema50'], ['ema200', 'ema200'],
+    ['dollar_vol', 'dollarVol'], ['dollarVol', 'dollarVol'],
+    ['avg_dvol_20d', 'avgDvol20d'], ['avgDvol20d', 'avgDvol20d'],
+    ['vol_ratio', 'volRatio'], ['volRatio', 'volRatio'],
+    ['trim_tier', 'trimTier'], ['trimTier', 'trimTier'],
+  ].forEach(([source, target]) => {
+    const number = optionalFinite(item[source]);
+    if (number !== null) row[target] = number;
+  });
+  [['vol_color', 'volColor'], ['volColor', 'volColor'], ['signal', 'signal']].forEach(([source, target]) => {
+    const text = String(item[source] || '').trim().toUpperCase();
+    if (text) row[target] = text;
+  });
+  [['pocket_pivot', 'pocketPivot'], ['pocketPivot', 'pocketPivot'],
+    ['risk_vol_dump', 'riskVolDump'], ['riskVolDump', 'riskVolDump']].forEach(([source, target]) => {
+    if (typeof item[source] === 'boolean') row[target] = item[source];
+  });
+  return row;
+}
+
+function normalizeCloseKline(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return {
+      bars: [], quantBars: [], latest: null, priceDecimals: 2,
+      srLadder: null, signals: { events: [], riskVolDump: false },
+      trendLine: [], isIntradayEstimate: false, adjustLabel: '前复权',
+    };
+  }
+  const barMap = new Map();
+  for (const item of Array.isArray(payload.bars) ? payload.bars : []) {
+    const row = normalizeKlineBar(item);
+    if (row) barMap.set(row.date, row);
+  }
+  const bars = [...barMap.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-120);
+  const quantInput = payload.quant && typeof payload.quant === 'object' ? payload.quant : {};
+  const quantMap = new Map();
+  for (const item of Array.isArray(quantInput.bars) ? quantInput.bars : (Array.isArray(payload.quantBars) ? payload.quantBars : [])) {
+    const row = normalizeQuantBar(item);
+    if (row) quantMap.set(row.date, row);
+  }
+  const quantBars = [...quantMap.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-120);
+  const board = quantInput.board && typeof quantInput.board === 'object' ? quantInput.board : {};
+  const rawDecimals = Number(board.price_decimals ?? payload.price_decimals ?? payload.priceDecimals);
+  const priceDecimals = Number.isInteger(rawDecimals) && rawDecimals >= 0 && rawDecimals <= 4 ? rawDecimals : 2;
+  const rawLadder = quantInput.sr_ladder || quantInput.srLadder || payload.sr_ladder || payload.srLadder;
+  let srLadder = null;
+  if (rawLadder && typeof rawLadder === 'object') {
+    const ladder = {};
+    ['s1', 'r1', 'sl', 'r2', 's2', 'poc'].forEach((field) => {
+      const number = optionalFinite(rawLadder[field]);
+      if (number !== null) ladder[field] = number;
+    });
+    const hunt = rawLadder.hunt_zone || rawLadder.huntZone;
+    if (Array.isArray(hunt) && hunt.length >= 2) {
+      const low = optionalFinite(hunt[0]);
+      const high = optionalFinite(hunt[1]);
+      if (low !== null && high !== null) ladder.huntZone = [low, high];
+    }
+    if (Object.keys(ladder).length) srLadder = ladder;
+  }
+  const signalInput = quantInput.signals && typeof quantInput.signals === 'object' ? quantInput.signals : {};
+  const events = [];
+  for (const item of Array.isArray(signalInput.events) ? signalInput.events : (Array.isArray(payload.signalEvents) ? payload.signalEvents : [])) {
+    const date = String(item && (item.date || item.trade_date) || '').trim();
+    const signal = String(item && item.signal || '').trim().toUpperCase();
+    if (!validIsoDate(date) || !signal) continue;
+    const event = { date, signal };
+    const trimTier = optionalFinite(item.trim_tier ?? item.trimTier);
+    if (trimTier !== null) event.trimTier = trimTier;
+    events.push(event);
+  }
+  const trendMap = new Map();
+  for (const item of Array.isArray(payload.trend_line) ? payload.trend_line : (Array.isArray(payload.trendLine) ? payload.trendLine : [])) {
+    const date = String(item && item.date || '').trim();
+    const value = optionalFinite(item && item.value);
+    if (validIsoDate(date) && value !== null) trendMap.set(date, value);
+  }
+  return {
+    bars,
+    quantBars,
+    latest: normalizeQuantBar(quantInput.latest || payload.latest),
+    priceDecimals,
+    srLadder,
+    signals: {
+      events: events.sort((a, b) => a.date.localeCompare(b.date)),
+      riskVolDump: !!(signalInput.risk_vol_dump ?? signalInput.riskVolDump ?? payload.riskVolDump),
+    },
+    trendLine: [...trendMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, value]) => ({ date, value })),
+    isIntradayEstimate: !!(quantInput.is_intraday_estimate ?? quantInput.isIntradayEstimate ?? payload.isIntradayEstimate),
+    adjustLabel: String(payload.adjust_label || payload.adjustLabel || '前复权').trim() || '前复权',
+  };
+}
+
 function relativeFundError(main, listed, grey) {
   const difference = Math.abs(listed + grey - main);
   const scale = Math.max(Math.abs(main), Math.abs(listed) + Math.abs(grey), 1);
@@ -136,6 +261,9 @@ function normalizeCloseDarkFund(payload, expectedCode = '') {
     const row = { tradeDate: rowDate };
     // 原样保留上游 GS；不能根据资金金额或未经确认的数字编码推断 G/S。
     if (typeof item.gs === 'string' || (typeof item.gs === 'number' && Number.isFinite(item.gs))) row.gs = item.gs;
+    if (item.gs_intraday !== undefined || item.gsIntraday !== undefined) {
+      row.gsIntraday = !!(item.gs_intraday ?? item.gsIntraday);
+    }
     MONEY_FIELDS.forEach((field) => { row[field] = finiteNumber(item[field], `${rowDate} ${field}`); });
     if (relativeFundError(row.main, row.listed, row.grey) > 0.02) {
       throw new Error(`${rowDate}主力明盘与暗盘加总误差超过2%`);
@@ -149,6 +277,7 @@ function normalizeCloseDarkFund(payload, expectedCode = '') {
   return {
     type: 'close_snapshot',
     validationVersion: 2,
+    resultVersion: 3,
     stockCode,
     stockName: name,
     stockInitials: stockInitials(name),
@@ -159,6 +288,7 @@ function normalizeCloseDarkFund(payload, expectedCode = '') {
     updatedAt: String(payload.updated_at || '').trim(),
     days,
     historyDays,
+    kline: normalizeCloseKline(payload.kline),
   };
 }
 
@@ -177,6 +307,7 @@ function nextTradingOpenAt(tradeDate) {
 function isReusableCloseResult(result, stockCode, now = Date.now()) {
   if (!result || result.type !== 'close_snapshot') return false;
   if (Number(result.validationVersion) < 2) return false;
+  if (Number(result.resultVersion) < 3) return false;
   if (stockCodeFrom(result.stockCode) !== stockCodeFrom(stockCode)) return false;
   if (snapshotKind(result) !== 'close') return false;
   const expiresAt = nextTradingOpenAt(result.tradeDate);
@@ -512,6 +643,24 @@ async function waitCloseTask(taskId) {
   throw Object.assign(new Error('普通查询任务等待超时'), { status: 504 });
 }
 
+async function fetchCloseKline(stock, request = closeApiRequest) {
+  const raw = String(stock || '').trim().toLowerCase();
+  const digits = raw.replace(/^(sh|sz|bj)/, '');
+  const code = /^\d{6}$/.test(digits)
+    ? (/^[569]/.test(digits) ? `sh${digits}` : /^[48]/.test(digits) ? `bj${digits}` : `sz${digits}`)
+    : (/^(sh|sz|bj)\d{6}$/.test(raw) ? raw : '');
+  if (!code) {
+    throw Object.assign(new Error('K 线数据源股票代码无效'), { status: 502 });
+  }
+  const query = new URLSearchParams({
+    code,
+    days: '120',
+    trend: '0',
+    quant: '1',
+  });
+  return normalizeCloseKline(await request(`/api/monitor/kline?${query.toString()}`));
+}
+
 async function fetchCloseDarkFund(stockCode) {
   if (process.env.DARK_FUND_CLOSE_SAMPLE === '1') {
     if (stockCode !== '600105') throw Object.assign(new Error('示例数据仅支持600105'), { status: 503 });
@@ -527,7 +676,10 @@ async function fetchCloseDarkFund(stockCode) {
       body: JSON.stringify({ stock }),
     });
     if (!created || !created.task_id) throw Object.assign(new Error('普通查询未返回任务编号'), { status: 502 });
-    return normalizeCloseDarkFund(await waitCloseTask(created.task_id), stockCode);
+    const result = normalizeCloseDarkFund(await waitCloseTask(created.task_id), stockCode);
+    const kline = await fetchCloseKline(stock).catch(() => null);
+    if (kline) result.kline = kline;
+    return result;
   } catch (error) {
     if (error && error.name === 'AbortError') throw Object.assign(new Error('普通查询数据接口响应超时'), { status: 504 });
     throw error;
@@ -538,9 +690,11 @@ module.exports = {
   SAMPLE_CLOSE_PAYLOAD,
   exactSearchStock,
   fetchCloseDarkFund,
+  fetchCloseKline,
   isReusableCloseResult,
   nextTradingOpenAt,
   normalizeCloseDarkFund,
+  normalizeCloseKline,
   relativeFundError,
   searchCloseStock,
   closeSessionStatus,

@@ -171,7 +171,8 @@ test('周期共用分区样式，趋势使用独立选项卡且位于30日趋势
   assert.match(markup, /class="card period-trend-card"/);
   assert.match(markup, /3日5日暗盘趋势/);
   assert.match(markup, /wx:if="\{\{trendView === item.size\}\}"/);
-  assert.ok(markup.indexOf('period-trend-card') < markup.indexOf('card history-card'));
+  assert.ok(markup.indexOf('period-trend-card') < markup.indexOf('card triple-kline-card'));
+  assert.doesNotMatch(markup, /30日主力趋势与 GS 信号/);
   assert.match(markup, /id="\{\{item.id\}\}" class="trend-canvas"/);
   assert.match(markup, /one-day-zero main/);
   assert.match(markup, /one-day-zero retail/);

@@ -1,0 +1,245 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const {
+  SAMPLE_CLOSE_PAYLOAD,
+  fetchCloseKline,
+  isReusableCloseResult,
+  normalizeCloseDarkFund,
+  normalizeCloseKline,
+} = require('../src/dark-fund-close');
+const {
+  buildKlineModel,
+  formatMoney,
+  formatPercent,
+  formatVolume,
+  gsMeta,
+} = require('../../miniprogram/utils/dark-fund-kline');
+
+function dateAt(offset) {
+  const date = new Date('2026-06-01T00:00:00Z');
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
+function klineFixture(count = 65) {
+  return {
+    bars: Array.from({ length: count }, (_, index) => ({
+      date: dateAt(index),
+      open: 10 + index * 0.1,
+      high: 10.5 + index * 0.1,
+      low: 9.8 + index * 0.1,
+      close: 10.2 + index * 0.1,
+    })),
+    quant: {
+      board: { price_decimals: 2 },
+      bars: Array.from({ length: count }, (_, index) => ({
+        date: dateAt(index),
+        ema10: 10 + index * 0.09,
+        ema20: 10 + index * 0.08,
+        ema50: 10 + index * 0.07,
+        dollar_vol: 1000 + index,
+        avg_dvol_20d: 980,
+        vol_color: index % 3 === 0 ? 'BLUE' : 'RED',
+        vol_ratio: 120,
+        pocket_pivot: index === count - 1,
+      })),
+      latest: { date: dateAt(count - 1), ema10: 16, signal: 'BUY', trim_tier: 2 },
+      sr_ladder: { s1: 15, r1: 17, sl: 14, r2: 18, s2: 13, poc: 15.5, hunt_zone: [14.2, 14.8] },
+      signals: {
+        events: [{ date: dateAt(count - 1), signal: 'BUY' }, { date: dateAt(count - 2), signal: 'TRIM', trim_tier: 2 }],
+        risk_vol_dump: true,
+      },
+      is_intraday_estimate: true,
+    },
+    trend_line: [{ date: dateAt(count - 1), value: 10.8 }],
+  };
+}
+
+test('源站 K 线按日期排序并保留 OHLC、量能、撑压和事件字段', () => {
+  const payload = klineFixture(5);
+  payload.bars.push({ ...payload.bars[0], close: 99 }, { date: 'bad', open: 1, high: 2, low: 1, close: 1.5 });
+  const result = normalizeCloseKline(payload);
+  assert.equal(result.bars.length, 5);
+  assert.deepEqual(result.bars.map(row => row.date), Array.from({ length: 5 }, (_, index) => dateAt(index)));
+  assert.equal(result.priceDecimals, 2);
+  assert.equal(result.quantBars.length, 5);
+  assert.equal(result.quantBars[0].volColor, 'BLUE');
+  assert.equal(result.srLadder.huntZone[0], 14.2);
+  assert.equal(result.signals.events.length, 2);
+  assert.equal(result.signals.riskVolDump, true);
+  assert.equal(result.isIntradayEstimate, true);
+  assert.equal(result.trendLine[0].value, 10.8);
+});
+
+test('K 线补拉接口按源站参数取 120 日并自动补全市场前缀', async () => {
+  let requested = '';
+  const result = await fetchCloseKline('600105', async (url) => {
+    requested = url;
+    return klineFixture(3);
+  });
+  assert.equal(requested, '/api/monitor/kline?code=sh600105&days=120&trend=0&quant=1');
+  assert.equal(result.bars.length, 3);
+  await assert.rejects(fetchCloseKline('abc', async () => ({})), /股票代码无效/);
+});
+
+test('普通查询结果携带 GS 盘中标记，并以结果版本触发旧缓存升级', () => {
+  const payload = JSON.parse(JSON.stringify(SAMPLE_CLOSE_PAYLOAD));
+  payload.days[0].gs = 3;
+  payload.days[0].gs_intraday = true;
+  const result = normalizeCloseDarkFund(payload, '600105');
+  assert.equal(result.resultVersion, 3);
+  assert.equal(result.historyDays[result.historyDays.length - 1].gs, 3);
+  assert.equal(result.historyDays[result.historyDays.length - 1].gsIntraday, true);
+  const old = { ...result, resultVersion: 2 };
+  assert.equal(isReusableCloseResult(result, '600105', Date.parse('2026-10-01T00:00:00Z')), true);
+  assert.equal(isReusableCloseResult(old, '600105', Date.parse('2026-10-01T00:00:00Z')), false);
+});
+
+test('三联 K 线模型按窗口切片，累计暗盘在窗口内累加且缺值延续', () => {
+  const kline = normalizeCloseKline(klineFixture(65));
+  const historyDays = Array.from({ length: 30 }, (_, index) => {
+    const sourceIndex = index + 35;
+    return {
+      tradeDate: dateAt(sourceIndex),
+      main: index % 2 ? 100 : -50,
+      grey: index === 10 ? null : index,
+      listed: 1,
+      gs: index % 4 + 1,
+      gsIntraday: index === 29,
+    };
+  }).sort((a, b) => a.tradeDate.localeCompare(b.tradeDate));
+  const result = {
+    tradeDate: dateAt(64),
+    days: historyDays.slice(-7),
+    historyDays,
+    kline,
+  };
+  const model30 = buildKlineModel(result, 30);
+  assert.equal(model30.rows.length, 30);
+  assert.equal(model30.rows[29].gsMeta.label, 'S 信号');
+  assert.equal(model30.rows[29].gsMeta.marker, 'S盘');
+  assert.equal(model30.rows[10].cumulativeGrey, model30.rows[9].cumulativeGrey);
+  assert.equal(model30.rows[11].cumulativeGrey - model30.rows[10].cumulativeGrey, 11);
+  assert.equal(buildKlineModel(result, 60).rows.length, 60);
+  assert.equal(buildKlineModel(result, 120).rows.length, 65);
+});
+
+test('金额、量能、涨跌幅和 G/S 文案沿用源站规则', () => {
+  assert.equal(formatMoney(123456789), '+1.23亿');
+  assert.equal(formatMoney(-12345.6), '-1.2万');
+  assert.equal(formatMoney(0), '0');
+  assert.equal(formatVolume(12500), '1.25亿');
+  assert.equal(formatVolume(321), '321万');
+  assert.equal(formatPercent(1.234), '+1.23%');
+  assert.equal(formatPercent(-0.5), '-0.50%');
+  assert.deepEqual(gsMeta(3, false), { gs: 3, label: 'G 信号', tone: 'up', trigger: true, marker: 'G' });
+  assert.equal(gsMeta(1).label, 'S 区间');
+});
+
+test('结果页用三联 K 线替换旧 30 日趋势模块', () => {
+  const markup = fs.readFileSync(require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.wxml'), 'utf8');
+  assert.doesNotMatch(markup, /30日主力趋势与 GS 信号/);
+  assert.match(markup, /日 K · G\/S 信号 · 主力与暗盘资金/);
+  assert.match(markup, /id="tripleKlineCanvas"/);
+  assert.match(markup, /catchtouchmove="onKlineTouch"/);
+});
+
+test('页面初始化三联 K 线并支持切换窗口和副图模式', () => {
+  let page;
+  const filename = require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.js');
+  const wx = {
+    nextTick(callback) {},
+    createSelectorQuery() { return { in() { return this; }, select() { return this; }, fields() { return this; }, boundingClientRect() { return this; }, exec() {} }; },
+    getWindowInfo() { return { pixelRatio: 2 }; },
+  };
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+    Page: value => { page = value; },
+    wx,
+    require: name => require(path.resolve(path.dirname(filename), name)),
+  });
+  page.data = JSON.parse(JSON.stringify(page.data));
+  page.setData = patch => { page.data = { ...page.data, ...patch }; };
+  const source = normalizeCloseDarkFund(SAMPLE_CLOSE_PAYLOAD, '600105');
+  source.kline = normalizeCloseKline(klineFixture(7));
+  source.historyDays = source.historyDays.map((row, index) => ({ ...row, tradeDate: dateAt(index), gs: index + 1, grey: 100 }));
+  source.days = source.historyDays.slice(-2);
+  source.tradeDate = dateAt(6);
+  page.applyResult(source);
+  assert.equal(page.data.klineHasData, true);
+  assert.equal(page.data.klineWindow, 30);
+  assert.equal(page.data.klineSubMode, 'flow');
+  assert.equal(page.data.klineView.date, dateAt(6));
+  page.switchKlineWindow({ currentTarget: { dataset: { days: 60 } } });
+  assert.equal(page.data.klineWindow, 60);
+  assert.equal(page.data.klineHasGs, true);
+  page.toggleKlineSubMode({ currentTarget: { dataset: { mode: 'volume' } } });
+  assert.equal(page.data.klineSubMode, 'volume');
+});
+
+test('三联 K 线画布支持 120 日、量能、全撑压和十字光标', () => {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const filename = require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.js');
+  const context = { Page() {}, console, require: name => name.includes('dark-fund-kline') ? require('../../miniprogram/utils/dark-fund-kline') : {} };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(filename, 'utf8'), context);
+  const kline = normalizeCloseKline(klineFixture(120));
+  const historyDays = Array.from({ length: 30 }, (_, index) => ({
+    tradeDate: dateAt(index + 90),
+    main: index % 2 ? 1000000 : -800000,
+    grey: index % 3 ? 400000 : -300000,
+    listed: 1,
+    gs: index % 4 + 1,
+  }));
+  const model = buildKlineModel({
+    tradeDate: dateAt(119),
+    historyDays,
+    days: historyDays.slice(-7),
+    kline,
+  }, 120);
+  const canvas = createCanvas(375, 504);
+  assert.doesNotThrow(() => context.renderTripleKlineChart(canvas.getContext('2d'), 375, {
+    model,
+    selectedDate: dateAt(119),
+    touchY: 120,
+    showMa: true,
+    showSr: true,
+    showSignals: true,
+    showExtended: true,
+    showGs: true,
+    subMode: 'volume',
+  }));
+});
+
+test('旧订单缺少 K 线时自动调用补拉接口并重绘', async () => {
+  let page;
+  let requestedCode = '';
+  const filename = require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.js');
+  const wx = {
+    nextTick(callback) { callback(); },
+    createSelectorQuery() { return { in() { return this; }, select() { return this; }, fields() { return this; }, exec() {} }; },
+    getWindowInfo() { return { pixelRatio: 2 }; },
+  };
+  const fakeApi = {
+    async getDarkFundKline(code) {
+      requestedCode = code;
+      return { kline: normalizeCloseKline(klineFixture(5)) };
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+    Page: value => { page = value; },
+    wx,
+    require: name => name.includes('dark-fund-kline')
+      ? require('../../miniprogram/utils/dark-fund-kline')
+      : name === '../../utils/api' ? fakeApi : {},
+  });
+  page.data = { ...page.data, result: { stockCode: '600105', tradeDate: dateAt(4) }, klineWindow: 30 };
+  page.setData = (patch, callback) => { page.data = { ...page.data, ...patch }; if (callback) callback(); };
+  await page.loadMissingKline(page.data.result, true);
+  assert.equal(requestedCode, '600105');
+  assert.equal(page.data.klineHasData, true);
+  assert.equal(page.data.klineView.date, dateAt(4));
+  assert.equal(page.data.klineSubMode, 'volume');
+});

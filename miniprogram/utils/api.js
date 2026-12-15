@@ -356,6 +356,10 @@ function getDarkFundTradeDate() {
   return request('GET', '/api/dark-funds/trade-date', { auth: true });
 }
 
+function getDarkFundKline(stockCode) {
+  return request('GET', '/api/dark-funds/kline', { auth: true, data: { stockCode } });
+}
+
 function lookupStock(code) {
   return request('GET', '/api/stocks/lookup', { auth: true, data: { code } });
 }
@@ -542,6 +546,7 @@ module.exports = {
   getMe,
   updateMyProfile,
   getDarkFundTradeDate,
+  getDarkFundKline,
   lookupStock,
   searchStocks,
   createDarkFundOrder,

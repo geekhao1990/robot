@@ -104,20 +104,94 @@
       </block>
       </block>
     </view>
-    <view class="card history-card">
-      <view class="detail-title">30日主力趋势与 GS 信号</view>
-      <view class="history-selected">{{historySelected.date}} <text class="history-selected-amount {{historySelected.main >= 0 ? 'up' : 'down'}}">{{historySelected.mainText}}</text> <text class="history-signal-label {{historySelected.gsClass}}">{{historySelected.gsLabel}}</text></view>
-      <view class="history-navigation"><view wx:if="{{historyEarlierVisible}}" data-edge="earlier" bindtap="navigateHistory">‹ 更早</view><view wx:if="{{historyTodayVisible}}" class="history-today" data-edge="today" bindtap="navigateHistory">今天 ›</view></view>
-      <scroll-view scroll-x scroll-with-animation scroll-left="{{historyScroll}}" bindscroll="onHistoryScroll" class="history-scroll">
-        <view class="history-track">
-          <view wx:for="{{historyBars}}" wx:key="tradeDate" data-index="{{item.index}}" bindtap="openHistoryDay" class="history-column {{historySelected.index === item.index ? 'selected' : ''}}">
-            <view class="history-plot"><view class="history-zero"></view><view class="history-bar {{item.main >= 0 ? 'positive' : 'negative'}}" style="height:{{item.height}}px"></view></view>
-            <view class="history-gs {{item.gsClass}}">{{item.gsBadge}}</view><view class="history-date">{{item.date}}</view>
+    <view class="card triple-kline-card">
+      <view class="triple-kline-heading">
+        <view class="detail-title">日 K · G/S 信号 · 主力与暗盘资金</view>
+        <text wx:if="{{klineView}}" class="triple-kline-heading-date">{{klineView.date}}</text>
+      </view>
+      <view wx:if="{{klineHasData && klineView}}">
+        <view class="triple-kline-toolbar">
+          <view class="triple-kline-controls">
+            <view wx:if="{{klineHasQuant}}" class="triple-kline-chip {{klineShowMa ? 'active' : ''}}" data-option="ma" bindtap="toggleKlineOption">均线</view>
+            <view wx:if="{{klineHasQuant}}" class="triple-kline-chip {{klineShowSr ? 'active' : ''}}" data-option="sr" bindtap="toggleKlineOption">撑压</view>
+            <view wx:if="{{klineHasQuant}}" class="triple-kline-chip {{klineShowSignals ? 'active' : ''}}" data-option="signals" bindtap="toggleKlineOption">突破标</view>
+            <view wx:if="{{klineHasQuant}}" class="triple-kline-chip {{klineShowExtended ? 'active' : ''}}" data-option="extended" bindtap="toggleKlineOption">全撑压</view>
+            <view wx:if="{{klineHasGs}}" class="triple-kline-chip {{klineShowGs ? 'active' : ''}}" data-option="gs" bindtap="toggleKlineOption">G/S</view>
+          </view>
+          <view class="triple-kline-ranges">
+            <view wx:if="{{klineHasQuant && klineHasFlow}}" class="triple-kline-mode-group">
+              <view class="triple-kline-mode {{klineSubMode === 'volume' ? 'active' : ''}}" data-mode="volume" bindtap="toggleKlineSubMode">量能</view>
+              <view class="triple-kline-mode {{klineSubMode === 'flow' ? 'active' : ''}}" data-mode="flow" bindtap="toggleKlineSubMode">资金</view>
+            </view>
+            <view class="triple-kline-window-group">
+              <view wx:for="{{klineWindows}}" wx:key="*this" class="triple-kline-window {{klineWindow === item ? 'active' : ''}}" data-days="{{item}}" bindtap="switchKlineWindow">{{item}}日</view>
+            </view>
+            <text wx:if="{{klineView.isIntradayEstimate}}" class="triple-kline-warning">盘中实时估算</text>
+            <view wx:if="{{klineHasQuant}}" class="triple-kline-info" bindtap="showKlineInfo">i</view>
           </view>
         </view>
-      </scroll-view>
-      <view class="history-legend"><text class="history-gs signal-g signal-change">G</text> G信号 <text class="history-gs signal-g">g</text> G区间 <text class="history-gs signal-s signal-change">S</text> S信号 <text class="history-gs signal-s">s</text> S区间 <text class="history-gs signal-none"></text> 暂无</view>
-      <view class="history-summary">{{historySummary}}</view>
+        <view class="triple-kline-quote">
+          <text class="triple-kline-quote-date">{{klineView.date}}</text>
+          <text wx:if="{{klineView.hasGs}}" class="triple-kline-gs {{klineView.gsTone}} {{klineView.gsTrigger ? 'trigger' : ''}}">{{klineView.gsLabel}}</text>
+          <text wx:if="{{klineView.gsIntraday}}" class="triple-kline-warning">盘中</text>
+          <text>开 {{klineView.openText}}</text>
+          <text>高 {{klineView.highText}}</text>
+          <text>低 {{klineView.lowText}}</text>
+          <text class="triple-kline-close">收 {{klineView.closeText}}</text>
+          <text class="triple-kline-change {{klineView.changeTone}}">{{klineView.changeText}}</text>
+          <text wx:if="{{klineView.hasAmount}}">额 {{klineView.amountText}} {{klineView.volRatioText}}</text>
+          <text wx:if="{{klineView.volumeTag}}" class="triple-kline-tag {{klineView.volumeTag.tone}}">{{klineView.volumeTag.label}}</text>
+          <text wx:if="{{klineView.pocketPivot}}" class="triple-kline-tag up">口袋支点</text>
+          <text wx:if="{{klineView.signalTag}}" class="triple-kline-tag {{klineView.signalTag.tone}}">{{klineView.signalTag.label}}</text>
+          <text wx:if="{{klineView.riskVolDump}}" class="triple-kline-tag down">放量派发预警</text>
+          <text wx:if="{{klineView.hasDark}}" class="triple-kline-flow-quote">暗盘 <text class="{{klineView.darkTone}}">{{klineView.darkText}}</text></text>
+          <text wx:if="{{klineView.hasMain}}" class="triple-kline-flow-quote">主力 <text class="{{klineView.mainTone}}">{{klineView.mainText}}</text></text>
+          <text class="triple-kline-adjust">{{klineView.adjustLabel}}</text>
+        </view>
+        <view wx:if="{{klineShowMa}}" class="triple-kline-ma-legend">
+          <view wx:for="{{klineView.legend}}" wx:key="key" class="triple-kline-ma-item">
+            <view class="triple-kline-ma-line" style="background:{{item.color}}"></view>
+            <text>{{item.label}} {{item.value}}</text>
+          </view>
+        </view>
+        <view wx:if="{{klineShowSr && klineView.levelItems.length}}" class="triple-kline-levels">
+          <text wx:for="{{klineView.levelItems}}" wx:key="key" class="triple-kline-level {{item.tone}}">{{item.label}} {{item.text}}</text>
+        </view>
+        <view class="triple-kline-canvas-wrap">
+          <canvas type="2d" id="tripleKlineCanvas" class="triple-kline-canvas" disable-scroll="true"
+            bindtouchstart="onKlineTouch" catchtouchmove="onKlineTouch" bindtouchend="onKlineTouchEnd" bindtouchcancel="onKlineTouchEnd"></canvas>
+        </view>
+      </view>
+      <view wx:else class="triple-kline-empty">
+        <text>{{klineLoading ? '正在加载 K 线…' : (klineError || '暂无 K 线数据')}}</text>
+        <view wx:if="{{!klineLoading && klineError}}" class="triple-kline-retry" bindtap="retryKline">重试</view>
+      </view>
+    </view>
+    <view wx:if="{{klineInfoModal}}" class="history-mask" bindtap="closeKlineInfo" catchtouchmove="stopHistoryTap">
+      <view class="history-sheet triple-kline-info-sheet" catchtap="stopHistoryTap">
+        <view class="history-handle"></view>
+        <view class="triple-kline-info-title">K 线价位与指标说明</view>
+        <view class="triple-kline-info-subtitle">关键撑压、结构信号与 G/S 区间速查</view>
+        <view class="triple-kline-info-block">
+          <view class="triple-kline-info-heading">关键价位（右侧局部标尺）</view>
+          <view class="triple-kline-info-row"><text class="amber">短压 / 强压</text><text>上方阻力位，价格靠近时容易遇到获利盘或套牢盘抛压，放量突破视为打开空间。</text></view>
+          <view class="triple-kline-info-row"><text class="sky">支撑 / 强撑</text><text>下方承接位，上升趋势回调至此且缩量或暗盘净流入时，常具备较高盈亏比。</text></view>
+          <view class="triple-kline-info-row"><text class="sky">回踩低吸区</text><text>K 线图上浅青蓝色半透明区间带，位于支撑位下方约 0.55% 的缓冲带，用于观察影线回踩承接。</text></view>
+          <view class="triple-kline-info-row"><text class="stop">防守止损</text><text>结构防守底线，有效跌破意味着当前波段结构走坏，需警惕趋势转弱。</text></view>
+          <view class="triple-kline-info-row"><text class="plain">筹码中枢</text><text>近期成交最密集的价格重心，站稳中枢上方偏强，受压于中枢下方偏弱。</text></view>
+        </view>
+        <view class="triple-kline-info-block">
+          <view class="triple-kline-info-heading">G/S 主趋势与突破辅助标</view>
+          <view class="triple-kline-info-row"><text class="plain">G/S 主趋势带</text><text>默认核心波段参考：淡红底为 G 区间（偏多）、淡绿底为 S 区间（偏空）；拐点当日直标红 G / 绿 S 圆点，跨震荡与趋势市最稳健。</text></view>
+          <view class="triple-kline-info-row"><text class="plain">突破辅助标</text><text>趋势突破（强趋势市有效）、乖离减仓（短期过热分批落袋提示）、趋势走弱（跌破关键均线风控提示），不重绘。</text></view>
+          <view class="triple-kline-info-row"><text class="plain">暗盘资金副图</text><text>独立展示每日暗盘净流（红进绿出）及琥珀色累计暗盘趋势线，便于识别回踩期暗盘温和持续承接。</text></view>
+        </view>
+        <view class="triple-kline-info-block">
+          <view class="triple-kline-info-heading">副图量能颜色（A 股红涨绿跌）</view>
+          <view class="triple-kline-info-inline"><text class="up">● 红柱：放量涨（进攻）</text><text class="down">● 绿柱：放量跌（派发）</text><text class="purple">● 紫柱：缩量地量（变盘前夕）</text></view>
+        </view>
+        <button class="history-actions-button triple-kline-info-close" bindtap="closeKlineInfo">关闭</button>
+      </view>
     </view>
     <view wx:if="{{historyModal}}" class="history-mask" bindtap="closeHistoryDay" catchtouchmove="stopHistoryTap">
       <view class="history-sheet" catchtap="stopHistoryTap">

@@ -12,7 +12,7 @@ const {
   snapshotKind,
   refreshDarkFundOrderResult,
 } = require('../dark-fund-orders');
-const { isReusableCloseResult, nextTradingOpenAt } = require('../dark-fund-close');
+const { fetchCloseKline, isReusableCloseResult, nextTradingOpenAt } = require('../dark-fund-close');
 const { callbackAuthorized, dispatchStockAnalysis } = require('../collector-client');
 const { persistCollectorImages } = require('../collector-images');
 const { pushNotification } = require('../notifications');
@@ -23,6 +23,7 @@ const { reviewModeApplies, goldAccess } = require('../util');
 
 const activeGoldDailyQueries = new Set();
 const activeWatchlistRefreshes = new Set();
+const darkFundKlineCache = new Map();
 const WATCHLIST_LIMIT = 100;
 const { trialRemaining, ensureTrial, consumeTrial } = require('../dark-fund-trial');
 
@@ -233,6 +234,27 @@ module.exports = function register(router, HttpError) {
       queue: darkFundQueueSnapshot(db.get()),
       ...goldDailyState(user),
     };
+  });
+
+  router.get('/api/dark-funds/kline', async (ctx) => {
+    currentUser(ctx);
+    const stockCode = String(ctx.query?.stockCode || ctx.query?.code || '').replace(/\D/g, '').slice(0, 6);
+    if (!/^\d{6}$/.test(stockCode)) throw new HttpError(400, '股票代码无效');
+    const cached = darkFundKlineCache.get(stockCode);
+    if (cached && cached.kline?.bars?.length && Date.now() - Number(cached.cachedAt || 0) < 2 * 60 * 1000) {
+      return { kline: cached.kline };
+    }
+    try {
+      const kline = await fetchCloseKline(stockCode);
+      if (!kline.bars.length) throw new HttpError(404, '暂无 K 线数据');
+      darkFundKlineCache.delete(stockCode);
+      darkFundKlineCache.set(stockCode, { cachedAt: Date.now(), kline });
+      while (darkFundKlineCache.size > 120) darkFundKlineCache.delete(darkFundKlineCache.keys().next().value);
+      return { kline };
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      throw closeSourceFailure(HttpError, error);
+    }
   });
 
   router.get('/api/dark-funds/ranking', (ctx) => {
