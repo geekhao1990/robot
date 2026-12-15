@@ -249,6 +249,20 @@
   padding: 12rpx;
 }
 .profile-bottom-ad { margin: 20rpx 20rpx calc(30rpx + env(safe-area-inset-bottom)); overflow: hidden; border-radius: 16rpx; }
+.agent-internal-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 20rpx 20rpx calc(30rpx + env(safe-area-inset-bottom));
+  padding: 26rpx 28rpx;
+  background: linear-gradient(135deg, #0b2945 0%, #174f79 100%);
+  border-radius: 18rpx;
+  box-shadow: 0 10rpx 24rpx rgba(15,45,74,.16);
+}
+.agent-internal-copy { min-width: 0; }
+.agent-internal-title { color: #fff; font-size: 30rpx; font-weight: 700; }
+.agent-internal-desc { margin-top: 8rpx; color: rgba(255,255,255,.7); font-size: 22rpx; }
+.agent-internal-arrow { color: #fff; font-size: 46rpx; line-height: 1; }
 /* 草稿卡片（笔记形式） */
 .draft-card {
   background: #fff;

@@ -33,6 +33,17 @@ const PRODUCTS = Object.freeze({
   course_month: Object.freeze({
     id: 'course_month', amount: 1900, courseDays: 30, prefix: 'CRM', description: '所有老师直播课30天', goodsName: '所有老师直播课30天', orderName: '所有老师直播课 · 30天',
   }),
+  agent_course_month: Object.freeze({
+    id: 'agent_course_month',
+    amount: 1000,
+    courseDays: 30,
+    prefix: 'AGCM',
+    description: '代理内购课程月卡30天',
+    goodsName: '课程月卡30天',
+    orderName: '课程月卡 · 30天',
+    agentOnly: true,
+    internalPurchase: true,
+  }),
 });
 
 const STATUS_LABELS = Object.freeze({
@@ -65,6 +76,10 @@ function paymentOrderView(order, options = {}) {
     view.userId = String(order && order.userId || '');
     view.transactionId = String(order && order.transactionId || '');
     view.error = String(order && order.error || '');
+  }
+  if (product.internalPurchase || order && order.internalPurchase === true) {
+    view.internalPurchase = true;
+    if (options.includeCard === true) view.cardCode = String(order && order.cardCode || '');
   }
   return view;
 }

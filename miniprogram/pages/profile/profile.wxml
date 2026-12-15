@@ -81,6 +81,13 @@
   <view wx:if="{{loggedIn && profileBottomAdUnitId && !profileBottomAdLoadFailed}}" class="profile-bottom-ad">
     <ad unit-id="{{profileBottomAdUnitId}}" binderror="onProfileBottomAdError" />
   </view>
+  <view wx:if="{{loggedIn && isAgent}}" class="agent-internal-entry" bindtap="goAgentInternalPurchase">
+    <view class="agent-internal-copy">
+      <view class="agent-internal-title">内购</view>
+      <view class="agent-internal-desc">代理供应商进货专区</view>
+    </view>
+    <view class="agent-internal-arrow">›</view>
+  </view>
 </view>
 </scroll-view>
 <view wx:if="{{avatarPreviewVisible}}" class="avatar-preview-mask" bindtap="closeAvatarPreview">

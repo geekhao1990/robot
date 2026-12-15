@@ -1082,6 +1082,7 @@ function drawUsers() {
       ? `<div class="tag vip">普通查询 · ${closeDailyLimit === 0 ? '不限次' : '每日99次'} · 至 ${fmtDate(u.darkFundCloseExpire)}</div>`
       : (u.darkFundCloseExpire ? '<div class="hint">普通查询包月已过期</div>' : '');
     const darkFundStatus = `${closeDarkFundStatus}${monthlyStatus}<div style="margin-top:6px">${decisionPioneerActive ? '<span class="tag vip">决策查询已开通</span>' : '<span class="tag">决策查询未开通</span>'}</div>`;
+    const accountTypeStatus = `${u.official ? '<span class="tag course">官方账号</span>' : '<span class="tag">普通用户</span>'}${u.isAgent === true ? ' <span class="tag vip">代理</span>' : ''}`;
     return `
       <tr>
         <td>${start + i + 1}</td>
@@ -1092,7 +1093,7 @@ function drawUsers() {
           <div class="hint">${esc(u.id)}</div>
           <div class="hint">${u.createdAt ? '注册于 ' + fmtDate(u.createdAt) : ''}</div>
         </td>
-        <td>${u.official ? '<span class="tag course">官方账号</span>' : '<span class="tag">普通用户</span>'}</td>
+        <td>${accountTypeStatus}</td>
         <td><input class="user-remark-input" maxlength="200" value="${esc(u.remark || '')}" data-original="${esc(u.remark || '')}" placeholder="输入备注" onkeydown="if(event.key==='Enter')this.blur()" onblur='saveUserRemark("${u.id}",this)' /></td>
         <td>${goldStatus}</td>
         <td>${courseStatus}</td>
@@ -1112,6 +1113,7 @@ function drawUsers() {
           <button class="btn-sm" onclick='setDarkFundMonthly("${u.id}","${closeMonthlyActive ? 'renew' : 'open'}",this)'>${closeMonthlyActive ? '普通查询包月续期30天' : '开通普通查询包月30天'}</button>
           <button class="btn-sm del" ${closeMonthlyActive ? '' : 'disabled'} onclick='setDarkFundMonthly("${u.id}","cancel",this)'>取消普通查询包月</button>
           <button class="btn-sm" ${closeMonthlyActive ? '' : 'disabled'} onclick='setDarkFundMonthly("${u.id}","unlock",this)'>解锁今日查询限额</button>
+          <button class="btn-sm" onclick='setAgent("${u.id}","${u.isAgent === true ? 'cancel' : 'open'}")'>${u.isAgent === true ? '取消代理' : '升级为代理'}</button>
           <button class="btn-sm" onclick='editUser("${u.id}")'>编辑</button>
         </td>
       </tr>`;
@@ -1236,6 +1238,16 @@ function setDecisionPioneer(id, action) {
   if (!confirm(`确定为该用户「${label}」吗？`)) return;
   api('/api/admin/users/' + id + '/decision-pioneer', { method: 'PUT', body: JSON.stringify({ action }) })
     .then(() => { showAdminToast(action === 'open' ? '决策查询已开通' : '决策查询已关闭'); renderUsers(); })
+    .catch((error) => showAdminToast(error.message || '操作失败', 'error'));
+}
+function setAgent(id, action) {
+  const label = action === 'open' ? '升级为代理' : '取消代理';
+  if (!confirm(`确定将该用户${label}吗？代理可进入小程序内购模块。`)) return;
+  api('/api/admin/users/' + encodeURIComponent(id) + '/agent', { method: 'PUT', body: JSON.stringify({ action }) })
+    .then(() => {
+      showAdminToast(action === 'open' ? '已升级为代理' : '代理资格已取消');
+      renderUsers();
+    })
     .catch((error) => showAdminToast(error.message || '操作失败', 'error'));
 }
 function setDarkFundQuota(id) {

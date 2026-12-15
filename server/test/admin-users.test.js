@@ -194,6 +194,43 @@ test('ordinary monthly admin grant renew cancel preserves quotas and other entit
   assert.equal(data.users[0].decisionPioneerEnabled, undefined);
 });
 
+test('admin can upgrade and cancel an internal purchase agent without changing other roles', async () => {
+  const { data, call } = setup();
+  const url = '/api/admin/users/u1/agent';
+  await assert.rejects(call('PUT', url, { action: 'open' }, ''), { status: 401 });
+  await assert.rejects(call('PUT', url, { action: 'invalid' }), { status: 400 });
+  data.users[0].official = true;
+  const opened = await call('PUT', url, { action: 'open' });
+  assert.equal(opened.isAgent, true);
+  assert.equal(data.users[0].official, true);
+  assert(Number(data.users[0].agentSince) > 0);
+  const cancelled = await call('PUT', url, { action: 'cancel' });
+  assert.equal(cancelled.isAgent, false);
+  assert.equal(data.users[0].official, true);
+  assert(Number(data.users[0].agentDisabledAt) > 0);
+  const html = fs.readFileSync(path.join(__dirname, '../public/admin/index.html'), 'utf8');
+  assert.match(html, /升级为代理/);
+  assert.match(html, /\/agent/);
+});
+
+test('generic user edits cannot bypass the dedicated agent role endpoint', async () => {
+  const { data, call } = setup();
+  const before = { isAgent: false, agentSince: 0, agentDisabledAt: 0 };
+  Object.assign(data.users[0], before);
+  await call('PUT', '/api/admin/users/u1', {
+    remark: '普通备注',
+    isAgent: true,
+    agentSince: Date.now(),
+    agentDisabledAt: Date.now(),
+  });
+  assert.equal(data.users[0].remark, '普通备注');
+  assert.deepEqual({
+    isAgent: data.users[0].isAgent,
+    agentSince: data.users[0].agentSince,
+    agentDisabledAt: data.users[0].agentDisabledAt,
+  }, before);
+});
+
 test('only admin can unlock an active monthly plan for today without changing other entitlements', async () => {
   const { data, call } = setup();
   const url = '/api/admin/users/u1/dark-funds/monthly';
