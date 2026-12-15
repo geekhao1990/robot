@@ -149,10 +149,15 @@ test('结果页用三联 K 线替换旧 30 日趋势模块', () => {
   assert.match(markup, /triple-kline-layer-menu/);
   assert.match(markup, /bindtap="toggleKlineLayers"/);
   assert.doesNotMatch(markup, /triple-kline-quote|triple-kline-ma-legend/);
+  assert.ok(markup.indexOf('class="card triple-kline-card"') < markup.indexOf('class="card fund-card"'));
+  assert.match(styles, /\.page\s*\{[^}]*padding:\s*24rpx 0 70rpx/);
+  assert.match(styles, /\.hero\s*\{[^}]*margin:\s*0 20px 16rpx/);
   assert.match(styles, /\.triple-kline-card\s*\{[^}]*padding:\s*0[;}]/);
   assert.match(styles, /\.triple-kline-card\s*\{[^}]*border:\s*0[;}]/);
   assert.match(styles, /\.triple-kline-card\s*\{[^}]*border-radius:\s*0[;}]/);
-  assert.match(styles, /\.triple-kline-canvas\s*\{[^}]*height:\s*244px/);
+  assert.match(styles, /\.triple-kline-topbar\s*\{[^}]*height:\s*60rpx/);
+  assert.match(styles, /\.triple-kline-window\s*\{[^}]*font-size:\s*23rpx/);
+  assert.match(styles, /\.triple-kline-canvas\s*\{[^}]*height:\s*305px/);
   assert.match(markup, /id="tripleKlineCanvas"/);
   assert.match(markup, /catchtouchmove="onKlineTouch"/);
 });
@@ -214,7 +219,9 @@ test('三联 K 线画布支持 120 日、量能、全撑压和十字光标', () 
     days: historyDays.slice(-7),
     kline,
   }, 120);
-  const canvas = createCanvas(375, 244);
+  const canvas = createCanvas(375, 305);
+  assert.equal(vm.runInContext('KLINE_HEIGHT', context), 305);
+  assert.equal(context.klineGeometry(375).axisWidth, 54);
   assert.doesNotThrow(() => context.renderTripleKlineChart(canvas.getContext('2d'), 375, {
     model,
     selectedDate: dateAt(119),
@@ -247,9 +254,9 @@ test('十字线切换日期时画布行情和副图读数槽位不移动', () =>
     days: historyDays.slice(-7),
     kline: normalizeCloseKline(klineFixture(30)),
   }, 30);
-  const canvas = createCanvas(375, 244);
+  const canvas = createCanvas(375, 305);
   const context = canvas.getContext('2d');
-  const fixedRows = new Set([135, 169, 203]);
+  const fixedRows = new Set([170, 212, 255]);
   const captureSlotPositions = (selectedDate) => {
     const calls = [];
     const originalFillText = context.fillText.bind(context);
@@ -269,7 +276,7 @@ test('十字线切换日期时画布行情和副图读数槽位不移动', () =>
     });
     context.fillText = originalFillText;
     return calls
-      .filter(call => call.y < 40 || fixedRows.has(Math.round(call.y)))
+      .filter(call => call.y < 50 || fixedRows.has(Math.round(call.y)))
       .map(call => ({ text: call.text, x: call.x }));
   };
   const first = captureSlotPositions(dateAt(0));
