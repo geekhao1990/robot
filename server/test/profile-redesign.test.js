@@ -154,16 +154,16 @@ test('通知角标显示数字并封顶99+，清零隐藏，旧请求不得覆�
   assert.match(read('pages/message-center/message-center.js'), /this.updateUnreadBadge\(\)/);
 });
 
-test('五个导航位置固定，教程和视频课快捷入口可用', () => {
+test('五个导航位置固定，AI自媒体和视频课快捷入口可用', () => {
   const routes = [], notices = [];
   const app = { globalData: {} };
   const tab = component({ getApp: () => app, wx: { switchTab: value => routes.push(value.url), navigateTo: value => routes.push(value.url), showToast: value => notices.push(value.title) } });
   tab.applySettings({ reviewModeEnabled: false });
-  assert.deepEqual(Array.from(tab.data.list, item => item.text), ['首页', '怎么用', '功能入口', '通知', '我']);
+  assert.deepEqual(Array.from(tab.data.list, item => item.text), ['首页', 'AI自媒体', '功能入口', '通知', '我']);
   tab.switchTab({ currentTarget: { dataset: { index: 1 } } });
   assert.equal(tab.data.selected, 1);
   tab.switchTab({ currentTarget: { dataset: { index: 3 } } });
-  assert.deepEqual(routes, ['/pages/tutorials/tutorials', '/pages/message-center/message-center']);
+  assert.deepEqual(routes, ['/pages/ai-media/index', '/pages/message-center/message-center']);
   tab.chooseQuickEntry({ currentTarget: { dataset: { id: 'video' } } });
   assert.equal(app.globalData.pendingFeedTab, 'live');
   assert.deepEqual(notices, []);

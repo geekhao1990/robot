@@ -1,4 +1,10 @@
 const SENTIMENT_HEADERS = ['头像', '昵称', '现有实力', '今日表现', '今日波动', '近期状态', '今日精神状态'];
+const SENTIMENT_TEMPLATE_OPTIONS = Object.freeze([
+  Object.freeze({ key: 'classic', label: '经典白底表格' }),
+  Object.freeze({ key: 'cyber', label: '暗黑赛博风' }),
+  Object.freeze({ key: 'tabloid', label: '大字报八卦风' }),
+  Object.freeze({ key: 'game', label: '游戏波动榜风' }),
+]);
 const SENTIMENT_AVATAR_FILES = {
   '大胡子': 'dahuzi.jpg',
   '大慧慧': 'dahuihui.jpg',
@@ -20,11 +26,22 @@ const SENTIMENT_AVATAR_FILES = {
   '*大曾子': 'dacengzi.jpg',
   '大曾子': 'dacengzi.jpg',
 };
+const SENTIMENT_AVATAR_VERSION = '20261212-v14';
+const SENTIMENT_CRY_AVATAR_VERSION = '20261212-v2';
+const SENTIMENT_EDGE_SQUARE_SIZE = 4;
+const SENTIMENT_EDGE_CORNER_INSET = 10;
+const SENTIMENT_EDGE_TOP_SQUARE_COLOR = '#ffe600';
+const SENTIMENT_EDGE_BOTTOM_SQUARE_COLOR = '#000000';
+const SENTIMENT_CLASSIC_OUTPUT_HEIGHT = 1440;
+const SENTIMENT_AVATAR_CONTAIN = Object.freeze({
+  'jiepan-ge.jpg': 1,
+  'yangdi.jpg': 1,
+});
 
 const SENTIMENT_LAYOUT = Object.freeze({
   width: 1080,
   height: 1412,
-  padding: 10,
+  padding: 0,
   titleHeight: 58,
   disclaimerHeight: 46,
   marketHeight: 54,
@@ -32,7 +49,7 @@ const SENTIMENT_LAYOUT = Object.freeze({
   footerHeight: 44,
   bodyHeight: 1134,
   columns: Object.freeze([
-    Object.freeze({ key: 'avatar', title: '头像', width: 62 }),
+    Object.freeze({ key: 'avatar', title: '头像', width: 82 }),
     Object.freeze({ key: 'name', title: '昵称', width: 170 }),
     Object.freeze({ key: 'strength', title: '现有实力', width: 130 }),
     Object.freeze({ key: 'performance', title: '今日表现', width: 136 }),
@@ -42,30 +59,194 @@ const SENTIMENT_LAYOUT = Object.freeze({
   ]),
 });
 
+function sentimentClassicOutputMetrics(width = SENTIMENT_LAYOUT.width, height = SENTIMENT_LAYOUT.height) {
+  const scale = SENTIMENT_CLASSIC_OUTPUT_HEIGHT / height;
+  return {
+    width: Math.round(width * scale),
+    height: SENTIMENT_CLASSIC_OUTPUT_HEIGHT,
+    scale,
+  };
+}
+
+function sentimentParseChange(value) {
+  const text = String(value || '')
+    .replace(/[−－]/g, '-')
+    .replace(/[＋]/g, '+')
+    .replace(/,/g, '');
+  const match = text.match(/[+-]?(?:\d+(?:\.\d+)?|\.\d+)/);
+  if (!match) return { numeric: false, value: 0, display: '0%' };
+  let number = Number(match[0]);
+  if (!Number.isFinite(number)) return { numeric: false, value: 0, display: '0%' };
+  let displayNumber = match[0];
+  if (!/[+-]/.test(match[0]) && /(?:↓|跌)/.test(text)) {
+    number = -Math.abs(number);
+    displayNumber = `-${displayNumber}`;
+  }
+  if (!/[+-]/.test(match[0]) && /(?:↑|涨)/.test(text)) {
+    number = Math.abs(number);
+    displayNumber = displayNumber.replace(/^[+-]/, '');
+  }
+  return { numeric: true, value: number, display: `${displayNumber}%` };
+}
+
+function sentimentMarketValueColor(value) {
+  const parsed = sentimentParseChange(value);
+  if (!parsed.numeric || parsed.value === 0) return '#111';
+  return parsed.value > 0 ? '#d01d2b' : '#15803d';
+}
+
+function sentimentChangeBackgroundColor(value, palette) {
+  const parsed = sentimentParseChange(value);
+  if (!parsed.numeric || parsed.value === 0) return palette.background;
+  return parsed.value < 0 ? palette.negative : palette.positive;
+}
+
 function sentimentLayout(data) {
   const rows = Array.isArray(data?.rows) ? data.rows : [];
   if (!rows.length) throw new Error('数据表至少需要1行');
   if (rows.length > 40) throw new Error('数据表最多支持40行');
+  const height = SENTIMENT_LAYOUT.height;
+  const bodyHeight = SENTIMENT_LAYOUT.bodyHeight;
   return {
     ...SENTIMENT_LAYOUT,
     rows,
-    rowHeight: SENTIMENT_LAYOUT.bodyHeight / rows.length,
+    height,
+    bodyHeight,
+    rowHeight: bodyHeight / rows.length,
     left: SENTIMENT_LAYOUT.padding,
     top: SENTIMENT_LAYOUT.padding,
     tableWidth: SENTIMENT_LAYOUT.width - SENTIMENT_LAYOUT.padding * 2,
   };
 }
 
+function sentimentAvatarFile(row) {
+  const nickname = String(row?.name || '').trim();
+  return SENTIMENT_AVATAR_FILES[nickname] || '';
+}
+
 function sentimentAvatarUrl(row) {
   const custom = String(row?.avatar || '').trim();
   if (custom) return custom;
-  const nickname = String(row?.name || '').trim();
-  const filename = SENTIMENT_AVATAR_FILES[nickname];
-  return filename ? `/admin/assets/emotion-avatars/${filename}` : '';
+  const filename = sentimentAvatarFile(row);
+  return filename
+    ? `/admin/assets/emotion-avatars/${filename}?v=${SENTIMENT_AVATAR_VERSION}`
+    : '';
+}
+
+function sentimentCryingAvatarUrl(row) {
+  const custom = String(row?.avatar || '').trim();
+  if (custom) return custom;
+  const filename = sentimentAvatarFile(row);
+  return filename
+    ? `/admin/assets/emotion-avatars-cry-v2/${filename.replace(/\.[^.]+$/, '')}-cry.png?v=${SENTIMENT_CRY_AVATAR_VERSION}`
+    : '';
+}
+
+function sentimentNormalizeTemplate(value) {
+  const key = String(value || '').trim();
+  return SENTIMENT_TEMPLATE_OPTIONS.some(option => option.key === key) ? key : 'classic';
+}
+
+function sentimentTemplateLabel(value) {
+  const key = sentimentNormalizeTemplate(value);
+  return SENTIMENT_TEMPLATE_OPTIONS.find(option => option.key === key)?.label || '经典白底表格';
+}
+
+function sentimentDisplayName(value) {
+  return String(value || '').replace(/^\*+\s*大曾子$/, '大曾子');
 }
 
 function sentimentFont(size, weight = '400') {
   return `${weight} ${Math.max(8, size)}px "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif`;
+}
+
+function sentimentJitterHex(color, random = Math.random) {
+  const match = String(color || '').match(/^#([0-9a-f]{6})$/i);
+  if (!match) throw new Error('无效的基础颜色');
+  const channels = match[1].match(/.{2}/g).map(channel => parseInt(channel, 16));
+  const jitter = () => Math.max(-4, Math.min(4, Math.floor(random() * 9) - 4));
+  return `#${channels.map(channel => Math.max(0, Math.min(255, channel + jitter())).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function sentimentRandomizedPalette(random = Math.random) {
+  return Object.freeze({
+    background: sentimentJitterHex('#ffffff', random),
+    title: sentimentJitterHex('#d31f26', random),
+    positive: sentimentJitterHex('#f6b3bb', random),
+    negative: sentimentJitterHex('#b8ec9b', random),
+  });
+}
+
+function sentimentDailyEdgeDotPosition(width, height, date) {
+  let state = 2166136261;
+  for (const character of `sentiment-edge-dot:${String(date || '')}`) {
+    state ^= character.codePointAt(0);
+    state = Math.imul(state, 16777619);
+  }
+  const random = () => {
+    state = (state + 0x6D2B79F5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+  const safeWidth = Math.max(1, Math.floor(width));
+  const safeHeight = Math.max(1, Math.floor(height));
+  const edge = Math.floor(random() * 4);
+  const horizontal = Math.min(safeWidth - 1, Math.floor(random() * safeWidth));
+  const vertical = Math.min(safeHeight - 1, Math.floor(random() * safeHeight));
+  if (edge === 0) return { x: horizontal, y: 0 };
+  if (edge === 1) return { x: horizontal, y: safeHeight - 1 };
+  if (edge === 2) return { x: 0, y: vertical };
+  return { x: safeWidth - 1, y: vertical };
+}
+
+function sentimentDailyEdgeSquares(width, height, date, size = SENTIMENT_EDGE_SQUARE_SIZE) {
+  const safeWidth = Math.max(1, Math.floor(width));
+  const safeHeight = Math.max(1, Math.floor(height));
+  const safeSize = Math.max(1, Math.min(Math.floor(size), safeWidth, safeHeight));
+  let state = 2166136261;
+  for (const character of `sentiment-edge-squares:${String(date || '')}`) {
+    state ^= character.codePointAt(0);
+    state = Math.imul(state, 16777619);
+  }
+  const random = () => {
+    state = (state + 0x6D2B79F5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+  const topOnLeft = random() < 0.5;
+  const inset = Math.min(
+    SENTIMENT_EDGE_CORNER_INSET,
+    Math.max(0, Math.floor((safeWidth - safeSize) / 2)),
+  );
+  const cornerSpan = Math.min(
+    24,
+    Math.max(0, Math.floor((safeWidth - safeSize - inset * 2) / 2)),
+  );
+  const topOffset = Math.floor(random() * (cornerSpan + 1));
+  const bottomOffset = Math.floor(random() * (cornerSpan + 1));
+  const leftTopX = inset + topOffset;
+  const rightTopX = Math.max(leftTopX, safeWidth - safeSize - inset - topOffset);
+  const leftBottomX = inset + bottomOffset;
+  const rightBottomX = Math.max(leftBottomX, safeWidth - safeSize - inset - bottomOffset);
+  return [
+    { edge: 'top', x: topOnLeft ? leftTopX : rightTopX, y: 0, size: safeSize },
+    {
+      edge: 'bottom',
+      x: topOnLeft ? rightBottomX : leftBottomX,
+      y: safeHeight - safeSize,
+      size: safeSize,
+    },
+  ];
+}
+
+function sentimentEdgeSquareColor(square) {
+  return square?.edge === 'top'
+    ? SENTIMENT_EDGE_TOP_SQUARE_COLOR
+    : SENTIMENT_EDGE_BOTTOM_SQUARE_COLOR;
 }
 
 function sentimentFillBorder(ctx, x, y, width, height, color) {
@@ -169,21 +350,33 @@ function sentimentDrawLeftText(ctx, value, x, y, width, height, options = {}) {
   }
 }
 
-function sentimentDrawAvatar(ctx, image, x, y, width, height) {
+function sentimentDrawAvatar(ctx, image, x, y, width, height, row) {
   ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.beginPath();
   ctx.rect(x, y, width, height);
   ctx.clip();
-  ctx.fillStyle = '#d8e8f5';
+  const containScale = SENTIMENT_AVATAR_CONTAIN[sentimentAvatarFile(row)];
+  ctx.fillStyle = containScale ? '#fff' : '#d8e8f5';
   ctx.fillRect(x, y, width, height);
   if (image && image.width && image.height) {
-    // Cover instead of stretch: grow the image until the full cell is occupied.
-    const scale = Math.max(width / image.width, height / image.height);
-    const sourceWidth = width / scale;
-    const sourceHeight = height / scale;
-    const sourceX = Math.max(0, (image.width - sourceWidth) / 2);
-    const sourceY = Math.max(0, (image.height - sourceHeight) * 0.31);
-    ctx.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, x, y, width, height);
+    if (containScale) {
+      const scale = Math.min(width / image.width, height / image.height) * containScale;
+      const drawWidth = image.width * scale;
+      const drawHeight = image.height * scale;
+      const drawX = x + (width - drawWidth) / 2;
+      const drawY = y + (height - drawHeight) / 2;
+      ctx.drawImage(image, 0, 0, image.width, image.height, drawX, drawY, drawWidth, drawHeight);
+    } else {
+      // Cover instead of stretch: grow the image until the full cell is occupied.
+      const scale = Math.max(width / image.width, height / image.height);
+      const sourceWidth = width / scale;
+      const sourceHeight = height / scale;
+      const sourceX = Math.max(0, (image.width - sourceWidth) / 2);
+      const sourceY = Math.max(0, (image.height - sourceHeight) * 0.31);
+      ctx.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, x, y, width, height);
+    }
   } else {
     const radius = Math.min(width, height) * 0.17;
     ctx.fillStyle = '#416784';
@@ -208,9 +401,9 @@ function loadSentimentImage(src) {
   });
 }
 
-async function sentimentLoadAvatars(rows, imageLoader) {
+async function sentimentLoadAvatars(rows, imageLoader, avatarUrlResolver = sentimentAvatarUrl) {
   const sources = new Map();
-  const unique = Array.from(new Set(rows.map(sentimentAvatarUrl).filter(Boolean)));
+  const unique = Array.from(new Set(rows.map(avatarUrlResolver).filter(Boolean)));
   await Promise.all(unique.map(async src => {
     try {
       sources.set(src, await imageLoader(src));
@@ -218,15 +411,23 @@ async function sentimentLoadAvatars(rows, imageLoader) {
       sources.set(src, null);
     }
   }));
-  return rows.map(row => sources.get(sentimentAvatarUrl(row)) || null);
+  return rows.map(row => sources.get(avatarUrlResolver(row)) || null);
 }
 
-async function drawSentimentSummary(data, watermark = '', imageLoader = loadSentimentImage) {
+async function drawSentimentSummary(data, watermark = '', imageLoader = loadSentimentImage, template = 'classic') {
+  const normalizedTemplate = sentimentNormalizeTemplate(template);
+  if (normalizedTemplate !== 'classic') {
+    if (typeof drawSentimentTemplate !== 'function') {
+      throw new Error('图片模板组件未加载，请刷新后台');
+    }
+    return drawSentimentTemplate(normalizedTemplate, data, watermark, imageLoader);
+  }
   const layout = sentimentLayout(data);
+  const output = sentimentClassicOutputMetrics(layout.width, layout.height);
   const avatarImages = await sentimentLoadAvatars(layout.rows, imageLoader);
   const canvas = document.createElement('canvas');
-  canvas.width = layout.width;
-  canvas.height = layout.height;
+  canvas.width = output.width;
+  canvas.height = output.height;
   const ctx = canvas.getContext('2d');
   const { width, height, padding: left, top, tableWidth } = layout;
   const right = width - left;
@@ -236,12 +437,15 @@ async function drawSentimentSummary(data, watermark = '', imageLoader = loadSent
   const headerY = marketY + layout.marketHeight;
   const bodyY = headerY + layout.headerHeight;
   const footerY = bodyY + layout.bodyHeight;
+  const palette = sentimentRandomizedPalette();
 
-  ctx.fillStyle = '#fff';
+  ctx.save();
+  ctx.scale(output.scale, output.scale);
+  ctx.fillStyle = palette.background;
   ctx.fillRect(0, 0, width, height);
 
   // Title
-  ctx.fillStyle = '#d31f26';
+  ctx.fillStyle = palette.title;
   ctx.fillRect(left, titleY, tableWidth, layout.titleHeight);
   sentimentFillBorder(ctx, left, titleY, tableWidth, layout.titleHeight, '#a90008');
   sentimentDrawCenteredText(
@@ -255,7 +459,7 @@ async function drawSentimentSummary(data, watermark = '', imageLoader = loadSent
   );
 
   // Disclaimer
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = palette.background;
   ctx.fillRect(left, disclaimerY, tableWidth, layout.disclaimerHeight);
   sentimentFillBorder(ctx, left, disclaimerY, tableWidth, layout.disclaimerHeight, '#c7c7c7');
   ctx.fillStyle = '#9d9d9d';
@@ -281,7 +485,7 @@ async function drawSentimentSummary(data, watermark = '', imageLoader = loadSent
   ];
   const weights = [1, 1, 1, 1.15, 1.2];
   const weightTotal = weights.reduce((sum, value) => sum + value, 0);
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = palette.background;
   ctx.fillRect(left, marketY, tableWidth, layout.marketHeight);
   let marketX = left;
   marketItems.forEach(([label, value], index) => {
@@ -299,13 +503,14 @@ async function drawSentimentSummary(data, watermark = '', imageLoader = loadSent
     ctx.fillStyle = '#111';
     ctx.font = sentimentFont(25, '700');
     ctx.fillText(labelText, contentX, marketY + layout.marketHeight / 2);
-    ctx.fillStyle = '#d01d2b';
+    const valueColor = sentimentMarketValueColor(valueText);
+    ctx.fillStyle = valueColor;
     ctx.font = sentimentFont(28, '800');
     if (ctx.measureText(valueText).width <= cellWidth - labelWidth - 10) {
       ctx.fillText(valueText, contentX + labelWidth, marketY + layout.marketHeight / 2);
     } else {
       sentimentDrawCenteredText(ctx, valueText, marketX, marketY, cellWidth, layout.marketHeight, {
-        size: 28, minSize: 15, weight: '800', color: '#d01d2b',
+        size: 28, minSize: 15, weight: '800', color: valueColor,
       });
     }
     if (index < marketItems.length - 1) {
@@ -334,10 +539,8 @@ async function drawSentimentSummary(data, watermark = '', imageLoader = loadSent
   const bodyScale = Math.min(1, Math.max(0.64, layout.rowHeight / 63));
   layout.rows.forEach((row, rowIndex) => {
     const rowY = bodyY + rowIndex * layout.rowHeight;
-    const change = String(row.change || '').replace(/[−－]/g, '-').replace(/[＋]/g, '+');
-    const numericChange = Number((change.match(/[+-]?\d+(?:\.\d+)?/) || [])[0]);
-    const negative = Number.isFinite(numericChange) && numericChange < 0;
-    ctx.fillStyle = negative ? '#b8ec9b' : '#f6b3bb';
+    const change = sentimentParseChange(row.change);
+    ctx.fillStyle = sentimentChangeBackgroundColor(row.change, palette);
     ctx.fillRect(left, rowY, tableWidth, layout.rowHeight);
     ctx.fillStyle = '#fff';
     ctx.fillRect(left, rowY, layout.columns[0].width + layout.columns[1].width, layout.rowHeight);
@@ -349,14 +552,16 @@ async function drawSentimentSummary(data, watermark = '', imageLoader = loadSent
       const width = column.width;
       const height = layout.rowHeight;
       if (column.key === 'avatar') {
-        sentimentDrawAvatar(ctx, avatarImages[rowIndex], x, y, width, height);
+        sentimentDrawAvatar(ctx, avatarImages[rowIndex], x, y, width, height, row);
       } else if (column.key === 'mentalState') {
         sentimentDrawLeftText(ctx, row[column.key], x, y, width, height, {
           size: 21 * bodyScale,
           minSize: 10,
         });
       } else {
-        sentimentDrawCenteredText(ctx, row[column.key], x, y, width, height, {
+        let value = column.key === 'change' ? change.display : row[column.key];
+        if (column.key === 'name') value = sentimentDisplayName(value);
+        sentimentDrawCenteredText(ctx, value, x, y, width, height, {
           size: (column.key === 'change' ? 24 : 23) * bodyScale,
           minSize: 10,
           color: column.key === 'name' ? '#153b82' : '#111',
@@ -377,12 +582,12 @@ async function drawSentimentSummary(data, watermark = '', imageLoader = loadSent
   });
 
   // Footer
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = palette.background;
   ctx.fillRect(left, footerY, tableWidth, layout.footerHeight);
   sentimentFillBorder(ctx, left, footerY, tableWidth, layout.footerHeight, '#9d9d9d');
   sentimentDrawCenteredText(
     ctx,
-    '备注：以上数据来自各博主每日更新或反推，数据可能存在一定差异，仅供娱乐！',
+    data.disclaimer || '备注：以上数据来自各博主每日更新或反推，数据可能存在一定差异，仅供娱乐！',
     left,
     footerY,
     tableWidth,
@@ -402,6 +607,12 @@ async function drawSentimentSummary(data, watermark = '', imageLoader = loadSent
     ctx.font = sentimentFont(fontSize, '800');
     ctx.fillText(label, 0, 0);
     ctx.restore();
+  }
+
+  ctx.restore();
+  for (const square of sentimentDailyEdgeSquares(canvas.width, canvas.height, data?.date)) {
+    ctx.fillStyle = sentimentEdgeSquareColor(square);
+    ctx.fillRect(square.x, square.y, square.size, square.size);
   }
 
   return canvas;

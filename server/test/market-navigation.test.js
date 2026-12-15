@@ -14,16 +14,16 @@ function loadTab() {
   const instance = { data: component.data, ...component.methods, setData: update => Object.assign(instance.data, update) };
   return { instance, app, calls };
 }
-test('首页显式传递发现意图；怎么用是原生tab而非旧量子入口', () => {
+test('首页显式传递发现意图；AI自媒体占据原怎么用底栏位置', () => {
   const { instance, calls } = loadTab();
   instance.switchTab({ currentTarget: { dataset: { index: 0 } } });
   assert.deepEqual(calls, [['switchTab', '/pages/index/index'], ['consume', 'discover']]);
   calls.length = 0;
   instance.switchTab({ currentTarget: { dataset: { index: 1 } } });
-  assert.equal(calls[0][1], '/pages/tutorials/tutorials');
-  assert.equal(instance.data.list[1].text, '怎么用');
+  assert.equal(calls[0][1], '/pages/ai-media/index');
+  assert.equal(instance.data.list[1].text, 'AI自媒体');
   const app = JSON.parse(fs.readFileSync(path.join(mini, 'app.json')));
-  assert.ok(app.tabBar.list.some(p => p.pagePath === 'pages/tutorials/tutorials'));
+  assert.ok(app.tabBar.list.some(p => p.pagePath === 'pages/ai-media/index'));
 });
 test('加号固定五个入口，旧市场榜单不再混入快捷菜单', () => {
   const { instance, calls } = loadTab();

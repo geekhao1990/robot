@@ -6,6 +6,8 @@
     "pages/search/search",
     "pages/tonghua-hot/tonghua-hot",
     "pages/tutorials/tutorials",
+    "pages/ai-media/index",
+    "pages/sentiment/index",
     "pages/market-board/market-board",
     "pages/profile/profile",
     "pages/login/login",
@@ -35,8 +37,8 @@
         "text": "首页"
       },
       {
-        "pagePath": "pages/tutorials/tutorials",
-        "text": "怎么用"
+        "pagePath": "pages/ai-media/index",
+        "text": "AI自媒体"
       },
       {
         "pagePath": "pages/message-center/message-center",

@@ -1,10 +1,22 @@
 let sentimentSummaryRevision = 0;
 let sentimentSummaryImage = '';
 let sentimentSummaryData = null;
+let sentimentSummaryTemplate = 'classic';
+
+const SENTIMENT_SUMMARY_TEMPLATE_FALLBACKS = [
+  { key: 'classic', label: '经典白底表格' },
+  { key: 'cyber', label: '暗黑赛博风' },
+  { key: 'tabloid', label: '大字报八卦风' },
+  { key: 'game', label: '游戏波动榜风' },
+];
 
 const SENTIMENT_SUMMARY_CSS = `
 .ss-page{max-width:1500px}
 .ss-steps{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.ss-template-row{display:flex;align-items:center;gap:12px;margin:0 0 18px;padding:14px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px}
+.ss-template-row label{color:#475569;font-size:13px;font-weight:700}
+.ss-template-row select{min-width:220px;height:38px;padding:0 34px 0 12px;color:#0f172a;background:#fff;border:1px solid #cbd5e1;border-radius:7px;font:700 14px/1 "Microsoft YaHei","PingFang SC",sans-serif}
+.ss-template-row span{color:#8490a2;font-size:12px}
 .ss-workbench{margin-top:22px;display:grid;grid-template-columns:minmax(260px,360px) minmax(0,1fr);gap:20px;align-items:start}
 .ss-card{padding:20px;background:#fff;border:1px solid #e8eaee;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.04)}
 .ss-card h3{margin-bottom:10px}
@@ -28,7 +40,10 @@ const SENTIMENT_SUMMARY_CSS = `
 .ss-table td.ss-name-cell input{color:#153b82;font-weight:600}
 .ss-table td.ss-mental-cell{width:280px}
 .ss-table td.ss-mental-cell textarea{text-align:left}
-.ss-table td.ss-actions{width:112px;white-space:nowrap}
+.ss-table th:last-child,.ss-table td.ss-actions{position:sticky;right:0;z-index:2;box-shadow:-1px 0 0 #e1e4e8,-10px 0 14px -16px rgba(15,23,42,.35)}
+.ss-table th:last-child{z-index:3}
+.ss-table tr td.ss-actions{width:112px;white-space:nowrap;background:#f8fbff}
+.ss-table tr:nth-child(even) td.ss-actions{background:#f2f7fb}
 .ss-avatar-editor{display:flex;flex-direction:column;align-items:center;gap:5px}
 .ss-avatar-preview{width:50px;height:50px;overflow:hidden;background:#e6eef7;border:1px solid #d6dde6;border-radius:5px}
 .ss-avatar-preview img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 31%}
@@ -77,20 +92,43 @@ function sentimentSummaryDate() {
   return `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`;
 }
 
+function sentimentSummaryTemplateOptions() {
+  const options = typeof SENTIMENT_TEMPLATE_OPTIONS !== 'undefined'
+    ? SENTIMENT_TEMPLATE_OPTIONS
+    : SENTIMENT_SUMMARY_TEMPLATE_FALLBACKS;
+  return options.map(option => (
+    `<option value="${sentimentSummaryEscape(option.key)}"${option.key === sentimentSummaryTemplate ? ' selected' : ''}>${sentimentSummaryEscape(option.label)}</option>`
+  )).join('');
+}
+
 function renderSentimentSummary() {
   sentimentSummaryRevision++;
   sentimentSummaryImage = '';
   sentimentSummaryData = null;
+  sentimentSummaryTemplate = 'classic';
   document.getElementById('content').innerHTML = `<div class="ss-page">
     <button class="btn-sm" onclick="switchView('aiMedia')">← 返回AI自媒体</button>
     <h2 style="margin-top:16px">情绪汇总图生成</h2>
-    <p class="hint" style="margin-top:8px">上传情绪汇总截图，DeepSeek提取为可编辑表格；识别不足时可修改、新增整行、删除整行，确认后生成1080×1412 PNG。</p>
+    <p class="hint" style="margin-top:8px">上传情绪汇总截图，DeepSeek提取为可编辑表格；识别不足时可修改、新增整行、删除整行。三套风格输出1080×1440，经典白底沿用原版比例并整体等比缩放到1440高。</p>
     <p style="margin:16px 0">图片会直接发送DeepSeek，可能产生接口费用。识别缺项会保持空白，不会用0代替。</p>
     <p id="sentimentSummaryConfig">正在检查接口配置…</p>
     <div class="ss-steps">
       <input id="sentimentSummaryFile" type="file" accept="image/png,image/jpeg" onchange="loadSentimentSummaryImage(this)" />
       <button id="sentimentSummaryRecognize" class="btn-primary" onclick="recognizeSentimentSummary(this)" disabled>识别并提取数据</button>
       <button class="btn-sm" onclick="startBlankSentimentTable()">手动新建空白表</button>
+    </div>
+    <div class="ss-steps">
+      <button class="btn-sm" onclick="sentimentPublication('draft',this)">保存草稿</button>
+      <button class="btn-primary" onclick="sentimentPublication('publish',this)">发布到小程序</button>
+      <button class="btn-sm" onclick="sentimentPublication('withdraw',this)">撤回当前发布</button>
+      <select id="ssHistory"></select>
+      <button class="btn-sm" onclick="sentimentPublication('load',this)">载入草稿或历史</button>
+      <span id="ssActive"></span>
+    </div>
+    <div class="ss-template-row">
+      <label for="sentimentSummaryTemplate">图片模板</label>
+      <select id="sentimentSummaryTemplate" onchange="updateSentimentSummaryTemplate(this.value)">${sentimentSummaryTemplateOptions()}</select>
+      <span>四套模板都会生成每日随机的 4×4px 方块：上边缘黄色、下边缘黑色；背景及红绿底色也会随机浮动。</span>
     </div>
     <style>${SENTIMENT_SUMMARY_CSS}</style>
     <div class="ss-workbench">
@@ -108,6 +146,7 @@ function renderSentimentSummary() {
     <div id="sentimentSummaryOutput" class="ss-output"></div>
   </div>`;
   const page = typeof adminPage === 'undefined' ? null : adminPage;
+  refreshSentimentHistory().catch(e=>showAdminToast(e.message,'error'));
   api('/api/admin/ladder/sentiment/config', page ? { signal: page.controller.signal } : {}).then(config => {
     if (page && page !== adminPage) return;
     const element = document.getElementById('sentimentSummaryConfig');
@@ -117,9 +156,61 @@ function renderSentimentSummary() {
   });
 }
 
+async function refreshSentimentHistory() {
+  const history=await api('/api/admin/ladder/sentiment/history');
+  const list=document.getElementById('ssHistory');
+  if (!list) return;
+  list.replaceChildren();
+  if (history.draft) list.add(new Option('最近草稿','draft'));
+  for (const item of history.list) list.add(new Option(item.date+' · v'+item.version,item.id));
+  const active=history.list.find(p=>p.id===history.active);
+  const label=document.getElementById('ssActive');
+  label.dataset.id=history.active||'';
+  label.textContent=active?'已发布 '+active.date+' · v'+active.version:'尚未发布';
+}
+
+async function sentimentPublication(action,button) {
+  button.disabled=true;
+  try {
+    const base='/api/admin/ladder/sentiment/';
+    if (action==='load') {
+      const id=document.getElementById('ssHistory').value;
+      if (!id) throw Error('没有可载入的数据');
+      if (sentimentSummaryData && !confirm('用选中记录替换当前编辑内容？')) return;
+      const result=await api(base+'load?id='+encodeURIComponent(id));
+      if (!button.isConnected) return;
+      sentimentSummaryRevision++;
+      sentimentSummaryData=normalizeSentimentSummaryData(result.data);
+      renderSentimentSummaryEditor();
+      clearSentimentSummaryOutput();
+      return;
+    }
+    const id=document.getElementById('ssActive').dataset.id;
+    if (action==='withdraw') {
+      if (!id) throw Error('暂无发布');
+      if (!confirm('撤回当前小程序数据？')) return;
+    } else {
+      if (!sentimentSummaryData) throw Error('请先创建数据表');
+      if (action==='publish') {
+        validateSentimentSummaryData(sentimentSummaryData);
+        if (!confirm('已核对全部数据，确认替换小程序当前榜单？')) return;
+      }
+    }
+    await api(base+action,{method:'POST',body:JSON.stringify(action==='withdraw'?{id}:{data:sentimentSummaryData})});
+    await refreshSentimentHistory();
+    showAdminToast({publish:'已发布',draft:'已保存草稿',withdraw:'已撤回'}[action]);
+  } catch(e) {showAdminToast(e.message,'error');}
+  finally {button.disabled=false;}
+}
+
 function clearSentimentSummaryOutput() {
   const output = document.getElementById('sentimentSummaryOutput');
   if (output) output.innerHTML = '';
+}
+
+function updateSentimentSummaryTemplate(value) {
+  sentimentSummaryTemplate = sentimentNormalizeTemplate(value);
+  clearSentimentSummaryOutput();
 }
 
 function invalidateSentimentSummary(resetData = false) {
@@ -251,7 +342,7 @@ function renderSentimentSummaryEditor() {
     </tr>`;
   }).join('');
   editor.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px">
-      <span class="hint">当前${rows.length}行，顺序与原图一致；缺项可留空。</span>
+      <span class="hint">当前${rows.length}行；生成图片时自动按今日波动从大到小排序，非数字默认0%并显示白底。</span>
       <button class="btn-sm" onclick="addSentimentRow()">＋ 新增整行</button>
     </div>
     ${sentimentSummaryMetaHtml(sentimentSummaryData)}
@@ -359,12 +450,28 @@ function validateSentimentSummaryData(data) {
   });
 }
 
+function sentimentChangeValue(row) {
+  return sentimentParseChange(row?.change).value;
+}
+
+function sortSentimentRowsByChange(rows) {
+  return rows
+    .map((row, index) => ({ row, index, value: sentimentChangeValue(row) }))
+    .sort((left, right) => {
+      return right.value - left.value || left.index - right.index;
+    })
+    .map(item => item.row);
+}
+
 async function confirmSentimentSummary(button) {
   const revision = sentimentSummaryRevision;
   try {
     if (!sentimentSummaryData) throw new Error('请先识别或新建数据表');
     validateSentimentSummaryData(sentimentSummaryData);
     if (!confirm('已对照原图核对日期、指数和每一行数据，确认生成情绪汇总图？')) return;
+    sentimentSummaryData.rows = sortSentimentRowsByChange(sentimentSummaryData.rows);
+    renderSentimentSummaryEditor();
+    clearSentimentSummaryOutput();
     button.disabled = true;
     const result = await api('/api/admin/ladder/sentiment/confirm', {
       method: 'POST',
@@ -376,14 +483,25 @@ async function confirmSentimentSummary(button) {
     if (watermark.trim().length > 30) throw new Error('水印请控制在30字以内');
     if (document.fonts) await document.fonts.ready;
     const data = normalizeSentimentSummaryData(result.data);
-    const canvas = await drawSentimentSummary(data, watermark.trim());
+    data.rows = sortSentimentRowsByChange(data.rows);
+    const canvas = await drawSentimentSummary(data, watermark.trim(), undefined, sentimentSummaryTemplate);
     if (revision !== sentimentSummaryRevision) return;
+    const squares = sentimentDailyEdgeSquares(canvas.width, canvas.height, data.date);
     const url = canvas.toDataURL('image/png');
     const output = document.getElementById('sentimentSummaryOutput');
     output.innerHTML = '';
+    const position = document.createElement('p');
+    position.className = 'ss-notice ok';
+    position.textContent = `黑方块位置：${squares.map(square => {
+      const edge = square.edge === 'top' ? '上边缘' : '下边缘';
+      const corner = square.x < canvas.width / 2 ? '左侧' : '右侧';
+      const color = square.edge === 'top' ? '黄色' : '黑色';
+      return `${edge}${corner}${color}方块，左上角 x=${square.x}，y=${square.y}`;
+    }).join('；')}；每个 ${squares[0].size}×${squares[0].size}px；画布 ${canvas.width}×${canvas.height}px`;
+    output.appendChild(position);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `情绪汇总-${data.date || '未命名'}.png`;
+    link.download = `情绪汇总-${data.date || '未命名'}-${sentimentTemplateLabel(sentimentSummaryTemplate)}.png`;
     link.textContent = '下载PNG';
     link.className = 'btn-primary';
     output.appendChild(link);
@@ -391,7 +509,7 @@ async function confirmSentimentSummary(button) {
     image.src = url;
     image.alt = '情绪汇总图效果预览';
     output.appendChild(image);
-    showAdminToast('情绪汇总图已生成');
+    showAdminToast(`已生成${sentimentTemplateLabel(sentimentSummaryTemplate)}`);
   } catch (error) {
     showAdminToast(error.message || '生成失败', 'error');
   } finally {

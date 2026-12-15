@@ -514,6 +514,9 @@ function getFollowing() {
 }
 
 module.exports = {
+  sentimentLatest: () => request('GET','/api/sentiment/latest'),
+  sentimentGenerate: data => request('POST','/api/sentiment/generate',{data,auth:true,timeout:18000}),
+  sentimentTask: id => request('GET','/api/sentiment/task/'+id,{auth:true}),
   getTutorials: () => request('GET', '/api/tutorials'),
   getMarketBoard: board => request('GET', '/api/market/' + encodeURIComponent(board), { auth: true }),
   getTonghuaHot: () => request('GET', '/api/tonghua-hot', { auth: true, timeout: 40000 }),

@@ -8,7 +8,7 @@ function makeList(settings = {}) {
   const middle = { action: 'quickEntry', text: '功能入口', plus: true };
   return [
     { pagePath: '/pages/index/index', text: '首页' },
-    { pagePath: '/pages/tutorials/tutorials', text: '怎么用' },
+    { pagePath: '/pages/ai-media/index', text: 'AI自媒体' },
     middle,
     { pagePath: '/pages/message-center/message-center', text: '通知' },
     { pagePath: '/pages/profile/profile', text: '我' },

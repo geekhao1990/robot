@@ -1,0 +1,10 @@
+<view class="intro">创作工具</view>
+<navigator url="/pages/sentiment/index" class="feature">
+  <view class="desc">
+    <text class="tag">图文制作</text>
+    <view class="title">情绪榜制图</view>
+    <view class="hint">挑选模板，写下你的吐槽，生成高清贴图。</view>
+    <text class="go">开始制图 →</text>
+  </view>
+  <image src="{{cover}}" mode="aspectFit"/>
+</navigator>
