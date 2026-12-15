@@ -33,6 +33,7 @@ Page({
     messageUnread: 0,
     goldEntryNoteId: '',
     reviewModeEnabled: false,
+    isAgent: false,
     profileBottomAdUnitId: /^adunit-/i.test(String(config.profileBottomAdUnitId || '')) ? String(config.profileBottomAdUnitId) : '',
     profileBottomAdLoadFailed: false,
   },
@@ -119,6 +120,7 @@ Page({
         user,
         entitlements,
         loggedIn: !!user,
+        isAgent: !!user && user.isAgent === true,
       });
       if (user) {
         return Promise.all([
@@ -179,6 +181,14 @@ Page({
     if (id === 'gift') return this.openGiftModal();
     if (id === 'orders') return this.goOrderCenter();
     this.showEntryPending();
+  },
+  goAgentInternalPurchase() {
+    if (!store.isLogin()) return this.goLogin();
+    if (!this.data.isAgent) return;
+    wx.navigateTo({
+      url: '/pages/agent-internal-purchase/agent-internal-purchase',
+      fail: () => wx.showToast({ title: '页面打开失败，请重试', icon: 'none' }),
+    });
   },
   goLiveCourses() {
     const app = getApp();

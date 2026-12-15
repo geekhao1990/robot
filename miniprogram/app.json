@@ -15,7 +15,8 @@
     "pages/dark-funds/dark-funds",
     "pages/dark-funds-result/dark-funds-result",
     "pages/message-center/message-center",
-    "pages/order-center/order-center"
+    "pages/order-center/order-center",
+    "pages/agent-internal-purchase/agent-internal-purchase"
   ],
   "subPackages": [],
   "window": {

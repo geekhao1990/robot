@@ -430,6 +430,22 @@ function getGoldPurchaseOrder(orderId) {
   return request('GET', '/api/gold/purchase-orders/' + encodeURIComponent(orderId), { auth: true });
 }
 
+function getAgentInternalPurchaseCatalog() {
+  return request('GET', '/api/agent/internal-purchase/catalog', { auth: true });
+}
+
+function getAgentInternalPurchaseOrders(page = 1, size = 20) {
+  return request('GET', '/api/agent/internal-purchase/orders', { auth: true, data: { page, size } });
+}
+
+function createAgentInternalPurchaseOrder(sku) {
+  return request('POST', '/api/agent/internal-purchase/orders', { auth: true, data: { sku } });
+}
+
+function getAgentInternalPurchaseOrder(orderId) {
+  return request('GET', '/api/agent/internal-purchase/orders/' + encodeURIComponent(orderId), { auth: true });
+}
+
 function getPaymentOrders(page = 1, size = 20) {
   return request('GET', '/api/payment-orders', { auth: true, data: { page, size } });
 }
@@ -562,6 +578,10 @@ module.exports = {
   getGoldPurchaseOrder,
   createCoursePurchaseOrder: () => request('POST', '/api/course/purchase-orders', {auth:true}),
   getCoursePurchaseOrder: id => request('GET', '/api/course/purchase-orders/' + encodeURIComponent(id), {auth:true}),
+  getAgentInternalPurchaseCatalog,
+  getAgentInternalPurchaseOrders,
+  createAgentInternalPurchaseOrder,
+  getAgentInternalPurchaseOrder,
   getPaymentOrders,
   getInvites,
   // 写操作

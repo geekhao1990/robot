@@ -1055,6 +1055,7 @@ module.exports = function register(router, HttpError) {
       servicePlan: '',
       courseAccessPermanent: false,
       official: b.official === true,
+      isAgent: false,
       darkFundEnabled: true,
       decisionPioneerEnabled: false,
       mustChangeWebPassword: true,
@@ -1094,6 +1095,9 @@ module.exports = function register(router, HttpError) {
     delete update.webPasswordSalt;
     delete update.webPasswordUpdatedAt;
     delete update.mustChangeWebPassword;
+    delete update.isAgent;
+    delete update.agentSince;
+    delete update.agentDisabledAt;
     if (Object.prototype.hasOwnProperty.call(update, 'remark')) {
       update.remark = String(update.remark || '').trim();
       if (update.remark.length > 200) throw new HttpError(400, '备注最多200个字符');
@@ -1128,6 +1132,23 @@ module.exports = function register(router, HttpError) {
     }
     db.save();
     return adminUserView(d.users[i]);
+  });
+
+  router.put('/api/admin/users/:id/agent', (ctx) => {
+    requireAuth(ctx);
+    const user = db.get().users.find((item) => item.id === ctx.params.id);
+    if (!user) throw new HttpError(404, '用户不存在');
+    const action = String((ctx.body || {}).action || '');
+    if (!['open', 'cancel'].includes(action)) throw new HttpError(400, '请选择升级或取消代理');
+    if (action === 'open') {
+      user.isAgent = true;
+      user.agentSince = Number(user.agentSince) || Date.now();
+    } else {
+      user.isAgent = false;
+      user.agentDisabledAt = Date.now();
+    }
+    db.save();
+    return adminUserView(user);
   });
 
   router.delete('/api/admin/users/:id', (ctx) => {

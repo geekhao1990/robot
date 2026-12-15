@@ -35,6 +35,7 @@ function pubUser(user) {
   } = user;
   return {
     ...safe,
+    isAgent: user.isAgent === true,
     webPasswordSet: Boolean(webPasswordHash && webPasswordSalt),
     goldActive: true,
     goldAccess: true,

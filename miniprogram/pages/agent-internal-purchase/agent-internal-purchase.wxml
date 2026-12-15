@@ -1,0 +1,45 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="state-card">正在验证代理身份...</view>
+  <view wx:elif="{{loadError}}" class="state-card">
+    <view>{{loadError}}</view>
+    <button class="retry-button" bindtap="verifyAccess">重新加载</button>
+  </view>
+  <block wx:elif="{{verified}}">
+    <view class="hero">
+      <view class="hero-title">内购</view>
+      <view class="hero-desc">代理供应商进货专区</view>
+    </view>
+
+    <view wx:if="{{product}}" class="product-card">
+      <view class="product-main">
+        <view>
+          <view class="product-name">课程月卡（30天）</view>
+          <view class="product-meta">支付成功后自动发放课程月卡卡密</view>
+        </view>
+        <view class="product-price"><text>¥</text>{{product.priceText}}</view>
+      </view>
+      <button class="buy-button" bindtap="purchase" loading="{{purchasing}}" disabled="{{purchasing}}">¥{{product.priceText}} 立即购买</button>
+    </view>
+
+    <view class="orders-head">
+      <view class="orders-title">我的内购订单</view>
+      <view class="orders-refresh" bindtap="loadOrders">刷新</view>
+    </view>
+    <view wx:if="{{!orders.length && !ordersLoading}}" class="empty-orders">暂无内购订单</view>
+    <view wx:for="{{orders}}" wx:key="orderId" class="order-card">
+      <view class="order-top">
+        <view class="order-name">{{item.productName}}</view>
+        <view class="order-status {{item.status === 'SUCCESS' ? 'success' : ''}}">{{item.statusLabel}}</view>
+      </view>
+      <view class="order-line"><text>订单金额</text><text>¥{{item.amountText}}</text></view>
+      <view class="order-line"><text>下单时间</text><text>{{item.createdText}}</text></view>
+      <view wx:if="{{item.paidText}}" class="order-line"><text>支付时间</text><text>{{item.paidText}}</text></view>
+      <view wx:if="{{item.cardCode}}" class="card-code-box">
+        <view class="card-code-label">卡密</view>
+        <view class="card-code">{{item.cardCode}}</view>
+        <button class="copy-button" data-code="{{item.cardCode}}" bindtap="copyCard">复制卡密</button>
+      </view>
+      <button wx:if="{{item.status !== 'SUCCESS'}}" class="refresh-order" data-id="{{item.orderId}}" bindtap="refreshOrder" loading="{{refreshingOrderId === item.orderId}}" disabled="{{refreshingOrderId === item.orderId}}">刷新支付状态</button>
+    </view>
+  </block>
+</view>
