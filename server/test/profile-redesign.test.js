@@ -132,6 +132,7 @@ test('快捷入口中的礼品卡和联系客服在当前页弹窗，不跳转�
   assert.match(markup, /class="tab-dimmer" catchtap="closeQuickEntry"/);
   const css = read('custom-tab-bar/index.wxss');
   assert.match(css, /\.quick-sheet \{[^}]*background: #fff/);
+  assert.match(css, /\.quick-grid \{[^}]*justify-content: center/);
   assert.doesNotMatch(css, /backdrop-filter|blur\(/);
   assert.doesNotMatch(css.match(/\.quick-sheet \{[^}]*\}/)[0], /(?:^|;)\s*opacity:/);
 });
