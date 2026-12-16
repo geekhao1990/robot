@@ -743,7 +743,7 @@ function renderTripleKlineChart(context, width, options) {
       const isG = row.gs === 3;
       const top = isG
         ? Math.min(geometry.chartBottom - 19, mainY(row.low) + 4)
-        : Math.max(geometry.chartTop + 1, mainY(row.high) - 23);
+        : Math.max(geometry.chartTop + 1, mainY(row.high) - 18);
       drawGsWaterdrop(context, x, top, isG);
     });
   }

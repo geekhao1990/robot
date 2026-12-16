@@ -466,7 +466,7 @@ button.result-watch-button {
 .detail-card .segment.active { color: #fff; background: #24272b; }
 .table { border-color: #24272b; }
 .tr { border-top-color: #202327; }
-.tr.th { background: #111315; }
+.detail-card .tr.th, .detail-card .tr.th text { background: #000; }
 .detail-card .tr.th text, .detail-card .tr.th text:first-child { color: #8d939a!important; }
 .detail-card .tr:not(.th) text { color: #d7d9dc; }
 .detail-card .tr:not(.th) text:first-child { color: #d7d9dc!important; }
