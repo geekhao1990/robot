@@ -300,7 +300,7 @@ button.result-watch-button { display: inline-flex; flex: none; width: auto; min-
 .triple-kline-level.stop { color: #ea580c; background: rgba(234, 88, 12, .07); border-color: rgba(234, 88, 12, .25); }
 .triple-kline-level.muted { color: #737373; background: #fff; border-color: #e5e5e5; }
 .triple-kline-canvas-wrap { width: 100%; overflow: hidden; background: #fff; border: 1rpx solid #e5e5e5; border-radius: 16rpx; box-sizing: border-box; }
-.triple-kline-canvas { display: block; width: 100%; height: 305px; }
+.triple-kline-canvas { display: block; width: 100%; height: 366px; }
 .triple-kline-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16rpx; min-height: 180rpx; color: #737373; font-size: 24rpx; border: 1rpx dashed #e5e5e5; border-radius: 16rpx; }
 .triple-kline-retry { display: inline-flex; align-items: center; justify-content: center; height: 48rpx; padding: 0 24rpx; color: #171717; font-size: 22rpx; font-weight: 600; background: #fff; border: 1rpx solid #d4d4d4; border-radius: 24rpx; }
 .triple-kline-info-sheet { max-height: 90vh; overflow-y: auto; }
@@ -313,3 +313,172 @@ button.result-watch-button { display: inline-flex; flex: none; width: auto; min-
 .triple-kline-info-inline { display: flex; flex-direction: column; gap: 8rpx; font-size: 22rpx; line-height: 1.6; }
 .triple-kline-info-close { width: 100%; margin: 10rpx 0 0; padding: 22rpx; color: #fff; font-size: 28rpx; line-height: 1.4; background: #171717; border-radius: 16rpx; }
 .triple-kline-info-close::after { border: 0; }
+
+/* 暗盘结果页：全页暗色，颜色与线型参考同花顺日 K。 */
+page, .page { background: #000; color: #d7d9dc; }
+.page, .card, .fund-card, .detail-card { background: #000; }
+.error, .triple-kline-empty { color: #858b92; }
+.skeleton-card { background: #101214; }
+.skeleton-line, .skeleton-tabs view, .skeleton-summary view, .skeleton-chart view, .skeleton-row view {
+  background: linear-gradient(100deg, #17191c 20%, #24272b 40%, #17191c 60%);
+  background-size: 220% 100%;
+}
+.skeleton-chart { border-bottom-color: #202328; }
+
+.stock-name, .section-heading, .detail-title, .history-date-title { color: #f2f3f5; }
+.stock-code, .trade-date, .header-meta, .history-summary, .history-legend, .history-date, .history-hint,
+.history-metric, .segment, .detail-pagination, .disclaimer { color: #878d94; }
+.gold-preview-entry { color: #b8bdc4; background: #121416; border-color: #2a2d31; }
+.gold-preview-entry-hover { background: #1a1d20; }
+button.result-watch-button {
+  color: #eceff2; background: #14171a; border-color: #34383d; box-shadow: none;
+}
+.result-watch-button.saved { color: #ff716b; background: #2b1114; border-color: #633239; }
+.result-watch-button::after { border: 0; }
+.segment-control { background: #101214; border-color: #22262a; }
+.segment { color: #858a91; }
+.segment.active { color: #fff; background: #24272b; box-shadow: none; }
+.fund-period-tabs .segment.active { color: #fff; background: #f33f3a; }
+
+/* 1 日暗盘与周期图 */
+.one-day-flow { color: #d8dade; background: #000; }
+.one-day-menu { border-bottom-color: #24272b; }
+.one-day-menu-item { color: #82878e; }
+.one-day-menu-item.selected { color: #f5f5f5; }
+.one-day-menu-indicator { background: #ff3833; }
+.one-day-title { color: #e4e6e9; }
+.one-day-title-mark { background: #ff3833; }
+.one-day-title-arrow { border-top-color: #8a9097; }
+.one-day-info, .one-day-info-glyph { color: #7f858c; border-color: #7f858c; }
+.one-day-info-dot, .one-day-info-stem { background: #7f858c; }
+.one-day-hk-link { color: #69a7d1; }
+.one-day-hk-arrow { border-top-color: #6b7077; border-right-color: #6b7077; }
+.one-day-summary { background: #17191c; }
+.one-day-summary-item { color: #a0a5ac; }
+.one-day-zero { background: #34393e; }
+.one-day-name { color: #a2a7ae; }
+.one-day-bar.positive, .history-bar.positive, .bar-up { background: #ff3833; }
+.one-day-bar.negative, .history-bar.negative, .bar-down { background: #00b65b; }
+.one-day-total.positive, .one-day-value.positive { color: #df4a43; }
+.one-day-total.negative, .one-day-value.negative { color: #19a564; }
+
+/* 三联 K 线 */
+.triple-kline-card { color: #d7d9dc; background: #000; }
+.triple-kline-topbar { border-bottom: 1rpx solid #17191c; box-sizing: border-box; }
+.triple-kline-window-group { background: #111315; border-color: #25282c; }
+.triple-kline-window { color: #838990; }
+.triple-kline-window.active { color: #fff; background: #202327; box-shadow: inset 0 -4rpx 0 #ff3833; }
+.triple-kline-date { color: #f0f1f3; }
+.triple-kline-adjust { color: #858a91; }
+.triple-kline-layer-button { color: #aeb2b8; background: #111315; border-color: #2b2e32; }
+.triple-kline-layer-button.active { color: #fff; background: #24272b; border-color: #383c41; }
+.triple-kline-layer-menu { background: #111315; border-color: #292d31; box-shadow: 0 18rpx 42rpx rgba(0, 0, 0, .55); }
+.triple-kline-layer-menu-head { color: #858a91; }
+.triple-kline-layer-option { color: #8a8f96; background: #17191c; border-color: #25282c; }
+.triple-kline-layer-option.active { color: #fff; background: #202327; border-color: #343a40; }
+.triple-kline-layer-check { color: #d8dade; background: #30343a; }
+.triple-kline-layer-option.active .triple-kline-layer-check { color: #fff; background: #ff3833; }
+.triple-kline-layer-info .triple-kline-layer-check { color: #a4a9af; background: #111315; border-color: #353a40; }
+.triple-kline-change.up, .triple-kline-card .up { color: #ff4945!important; }
+.triple-kline-change.down, .triple-kline-card .down { color: #20bd69!important; }
+.triple-kline-change.flat, .triple-kline-card .flat { color: #878d94!important; }
+.triple-kline-card .amber { color: #ffb21a!important; }
+.triple-kline-card .sky { color: #42bdf3!important; }
+.triple-kline-card .stop { color: #ff8646!important; }
+.triple-kline-card .purple { color: #c58cff!important; }
+.triple-kline-card .plain, .triple-kline-card .muted { color: #a5aab1!important; }
+.triple-kline-gs { border-color: #2a2d31; }
+.triple-kline-gs.up { color: #ff5a55; background: rgba(255, 56, 51, .13); border-color: rgba(255, 56, 51, .36); }
+.triple-kline-gs.down { color: #22c273; background: rgba(0, 182, 91, .13); border-color: rgba(0, 182, 91, .36); }
+.triple-kline-gs.up.trigger { color: #fff!important; background: #ff3833; border-color: #ff3833; }
+.triple-kline-gs.down.trigger { color: #fff!important; background: #00b65b; border-color: #00b65b; }
+.triple-kline-warning { color: #ffb447; background: rgba(255, 174, 0, .12); border-color: rgba(255, 174, 0, .38); }
+.triple-kline-tag { border-color: #2a2d31; }
+.triple-kline-tag.up { color: #ff5a55; background: rgba(255, 56, 51, .12); border-color: rgba(255, 56, 51, .34); }
+.triple-kline-tag.down { color: #22c273; background: rgba(0, 182, 91, .12); border-color: rgba(0, 182, 91, .34); }
+.triple-kline-tag.amber { color: #ffb21a; background: rgba(255, 174, 0, .12); border-color: rgba(255, 174, 0, .34); }
+.triple-kline-tag.purple { color: #c58cff; background: rgba(177, 92, 255, .12); border-color: rgba(177, 92, 255, .34); }
+.triple-kline-levels { color: #c5c9ce; background: #15171a; border-color: #25282c; }
+.triple-kline-level.sky { color: #53c3f5; background: rgba(57, 185, 239, .12); border-color: rgba(57, 185, 239, .34); }
+.triple-kline-level.amber { color: #ffb21a; background: rgba(255, 174, 0, .12); border-color: rgba(255, 174, 0, .34); }
+.triple-kline-level.stop { color: #ff8646; background: rgba(255, 123, 50, .12); border-color: rgba(255, 123, 50, .34); }
+.triple-kline-level.muted { color: #9ba0a7; background: #15171a; border-color: #2a2d31; }
+.triple-kline-canvas-wrap {
+  background: #000; border: 0; border-top: 1rpx solid #202328; border-bottom: 1rpx solid #202328; border-radius: 0;
+}
+.triple-kline-canvas { height: 366px; background: #000; }
+.triple-kline-empty { background: #000; border-color: #262a2e; }
+.triple-kline-retry { color: #e9ebee; background: #17191c; border-color: #34383d; }
+
+/* 弹层与说明 */
+.history-mask, .gold-preview-mask { background: rgba(0, 0, 0, .72); }
+.history-sheet {
+  color: #d7d9dc; background: #0d0f11; border-top: 1rpx solid #25282c;
+}
+.history-handle { background: #3e4247; }
+.history-date-heading { color: #eef0f2; }
+.history-selected { color: #c7cbd0; }
+.history-selected-amount { color: #f0f1f3; }
+.history-column.selected { background: #181a1d; }
+.history-zero { border-top-color: #34383d; }
+.history-flow .chart-inline-title { color: #e5e7ea; }
+.history-flow .chart-title-mark { background: #ff3833; }
+.history-flow .summary-grid { background: #17191c; border-color: #272a2e; }
+.history-flow .summary-item { color: #9da2a9; }
+.history-flow .zero-line { background: #34383d; }
+.history-flow .flow-name { color: #a2a7ae; }
+.history-metrics { background: #17191c; }
+.history-metric { color: #8d939a; border-color: #272a2e; }
+.history-navigation view { color: #b6bac0; border-color: #30343a; }
+.history-actions button { color: #fff; background: #e4383d; border: 0; }
+.history-actions button::after { border: 0; }
+.history-actions button[disabled] { color: #5e646b; background: #24272b; }
+.history-sheet .signal-g { color: #ff5a55; background: rgba(223, 74, 67, .14); border-color: rgba(223, 74, 67, .42); }
+.history-sheet .signal-s { color: #27c079; background: rgba(25, 165, 100, .14); border-color: rgba(25, 165, 100, .42); }
+.history-sheet .signal-g.signal-change { color: #fff; background: #df4a43; border-color: #df4a43; }
+.history-sheet .signal-s.signal-change { color: #fff; background: #19a564; border-color: #19a564; }
+.history-sheet .signal-none { color: #8d939a; background: #24272b; border-color: #24272b; }
+
+.triple-kline-info-title { color: #f1f2f4; }
+.triple-kline-info-subtitle { color: #858b92; }
+.triple-kline-info-block { background: #15171a; border-color: #262a2e; }
+.triple-kline-info-heading { color: #e7e9ec; }
+.triple-kline-info-row { color: #a3a8ae; }
+.triple-kline-info-inline { color: #a3a8ae; }
+.triple-kline-info-close { color: #fff; background: #e4383d; }
+
+.gold-preview-sheet { color: #d7d9dc; background: #111315; }
+.gold-preview-preparing { color: #d7d9dc; }
+.gold-preview-title { color: #f2f3f5; }
+.gold-preview-date, .gold-preview-update, .gold-preview-tips { color: #8b9198; }
+.gold-preview-disclaimer { color: #676d74; }
+.gold-preview-close { color: #fff; background: #e4383d; }
+.gold-preview-sheet .history-head { color: #858b92; border-color: #24272b; }
+.gold-preview-sheet .history-row { color: #d7d9dc; border-bottom-color: #222529; }
+.gold-preview-sheet .history-date, .gold-preview-sheet .history-yang, .gold-preview-sheet .history-yin,
+.gold-preview-sheet .history-position { color: #d7d9dc; }
+.gold-preview-sheet .history-yang.strong { color: #ff5a55; }
+.gold-preview-sheet .history-yin.strong { color: #22c273; }
+
+/* 资金明细 */
+.detail-card > .detail-title { color: #ededef; }
+.detail-card .segment { color: #858a91; }
+.detail-card .segment.active { color: #fff; background: #24272b; }
+.table { border-color: #24272b; }
+.tr { border-top-color: #202327; }
+.tr.th { background: #111315; }
+.detail-card .tr.th text, .detail-card .tr.th text:first-child { color: #8d939a!important; }
+.detail-card .tr:not(.th) text { color: #d7d9dc; }
+.detail-card .tr:not(.th) text:first-child { color: #d7d9dc!important; }
+.detail-date-link { color: #c6cad0; }
+.detail-row-hover { background: #15181c; }
+.detail-card .signal-g { color: #ff5a55; background: rgba(223, 74, 67, .14); border-color: rgba(223, 74, 67, .42); }
+.detail-card .signal-s { color: #27c079; background: rgba(25, 165, 100, .14); border-color: rgba(25, 165, 100, .42); }
+.detail-card .signal-g.signal-change { color: #fff; background: #df4a43; border-color: #df4a43; }
+.detail-card .signal-s.signal-change { color: #fff; background: #19a564; border-color: #19a564; }
+.detail-pagination button {
+  color: #c9cdd2; background: #15171a; border: 1rpx solid #2b2f33;
+}
+.detail-pagination button::after { border-color: #2b2f33; }
+.detail-pagination button[disabled] { color: #555b62; background: #0f1113; border-color: #1d2023; }
+.disclaimer { color: #656b72; }

@@ -157,7 +157,8 @@ test('结果页用三联 K 线替换旧 30 日趋势模块', () => {
   assert.match(styles, /\.triple-kline-card\s*\{[^}]*border-radius:\s*0[;}]/);
   assert.match(styles, /\.triple-kline-topbar\s*\{[^}]*height:\s*60rpx/);
   assert.match(styles, /\.triple-kline-window\s*\{[^}]*font-size:\s*23rpx/);
-  assert.match(styles, /\.triple-kline-canvas\s*\{[^}]*height:\s*305px/);
+  assert.match(styles, /\.triple-kline-canvas\s*\{[^}]*height:\s*366px/);
+  assert.match(styles, /page,\s*\.page\s*\{[^}]*background:\s*#000/);
   assert.match(markup, /id="tripleKlineCanvas"/);
   assert.match(markup, /catchtouchmove="onKlineTouch"/);
 });
@@ -219,8 +220,8 @@ test('三联 K 线画布支持 120 日、量能、全撑压和十字光标', () 
     days: historyDays.slice(-7),
     kline,
   }, 120);
-  const canvas = createCanvas(375, 305);
-  assert.equal(vm.runInContext('KLINE_HEIGHT', context), 305);
+  const canvas = createCanvas(375, 366);
+  assert.equal(vm.runInContext('KLINE_HEIGHT', context), 366);
   assert.equal(context.klineGeometry(375).axisWidth, 54);
   assert.doesNotThrow(() => context.renderTripleKlineChart(canvas.getContext('2d'), 375, {
     model,
@@ -254,9 +255,9 @@ test('十字线切换日期时画布行情和副图读数槽位不移动', () =>
     days: historyDays.slice(-7),
     kline: normalizeCloseKline(klineFixture(30)),
   }, 30);
-  const canvas = createCanvas(375, 305);
+  const canvas = createCanvas(375, 366);
   const context = canvas.getContext('2d');
-  const fixedRows = new Set([170, 212, 255]);
+  const fixedRows = new Set([201, 252, 303]);
   const captureSlotPositions = (selectedDate) => {
     const calls = [];
     const originalFillText = context.fillText.bind(context);
@@ -281,10 +282,57 @@ test('十字线切换日期时画布行情和副图读数槽位不移动', () =>
   };
   const first = captureSlotPositions(dateAt(0));
   const second = captureSlotPositions(dateAt(29));
-  assert.equal(first.length, 26);
+  assert.equal(first.length, 24);
   assert.equal(second.length, first.length);
   assert.deepEqual(second.map(call => call.x), first.map(call => call.x));
   assert.notDeepEqual(second.map(call => call.text), first.map(call => call.text));
+});
+
+test('暗盘 K 线黑底、EMA50、大单金额与窗口首日起累计，不再绘制旧 G/S 色带', () => {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const filename = require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.js');
+  const source = fs.readFileSync(filename, 'utf8');
+  assert.doesNotMatch(source, /KLINE_COLORS\.(gTint|sTint|gZone|sZone|gTrigger|sTrigger)|formatMoney\(-?mainMaximum\)/);
+  const pageContext = { Page() {}, console, require: name => name.includes('dark-fund-kline') ? require('../../miniprogram/utils/dark-fund-kline') : {} };
+  vm.createContext(pageContext);
+  vm.runInContext(source, pageContext);
+  const historyDays = Array.from({ length: 30 }, (_, index) => ({
+    tradeDate: dateAt(index),
+    main: index % 2 ? 12345678 : -8765432,
+    grey: index % 3 ? 4567890 : -3456789,
+    listed: 2345678 + index * 1000,
+    gs: index % 4 + 1,
+  }));
+  const model = buildKlineModel({
+    tradeDate: dateAt(29),
+    historyDays,
+    days: historyDays.slice(-7),
+    kline: normalizeCloseKline(klineFixture(30)),
+  }, 30);
+  const canvas = createCanvas(375, 366);
+  const context = canvas.getContext('2d');
+  const texts = [];
+  const originalFillText = context.fillText.bind(context);
+  context.fillText = (text, x, y, ...rest) => {
+    texts.push(String(text));
+    return originalFillText(text, x, y, ...rest);
+  };
+  pageContext.renderTripleKlineChart(context, 375, {
+    model,
+    selectedDate: dateAt(29),
+    touchY: null,
+    showMa: true,
+    showSr: true,
+    showSignals: true,
+    showExtended: false,
+    showGs: true,
+  });
+  assert.ok(texts.includes('大单金额：'));
+  assert.ok(texts.includes('主力暗盘1日：'));
+  assert.ok(texts.includes('06-01 起累计'));
+  assert.ok(texts.some(text => text.startsWith('EMA50 ')));
+  assert.ok(texts.some(text => /^\d{2}-\d{2}$/.test(text)), '窗口沿用日期');
+  assert.equal(texts.some(text => ['主力净额', '暗盘净额'].includes(text)), false);
 });
 
 test('旧订单缺少 K 线时自动调用补拉接口并重绘', async () => {

@@ -4,7 +4,7 @@ const {quickEntries}=require('../../utils/function-entries');
 const {openGoldEntry}=require('../../utils/gold-entry');
 const giftCardFocus=require('../../utils/gift-card-focus');
 Component({
-  properties:{current:{type:String,value:'',observer(){this.update();}}},
+  properties:{current:{type:String,value:'',observer(){this.update();}},dark:{type:Boolean,value:false}},
   data:{entries:[],giftModalVisible:false,giftCode:'',redeemingGift:false,giftInputFocused:false,customerServiceVisible:false},
   lifetimes:{
     attached(){this._alive=true;this.update();api.getAppSettings().then(s=>{if(this._alive){this._settings=s;this.update();}}).catch(()=>{});},

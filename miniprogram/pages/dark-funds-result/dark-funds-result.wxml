@@ -17,13 +17,11 @@
   <view wx:elif="{{error}}" class="error">{{error}}</view>
   <block wx:else>
     <view class="card hero">
-      <view class="query-complete">● 查询完成</view>
       <view class="query-heading">
         <view class="query-heading-info">
           <view class="hero-stock"><text class="stock-name">{{result.stockName}}</text><text class="stock-code">{{result.displayCode}}</text></view>
         </view>
         <view class="result-watch-actions">
-          <view class="result-market-state {{result.sessionLabel === '盘中' ? 'intraday' : ''}}"><view class="result-market-dot" />{{result.sessionLabel}}</view>
           <button size="mini" class="result-watch-button {{watchlistSaved ? 'saved' : ''}}" bindtap="toggleWatchlist" disabled="{{watchlistSaving}}">{{watchlistSaved ? '★ 已自选' : '＋ 加自选'}}</button>
         </view>
       </view>
@@ -51,7 +49,6 @@
           <view class="triple-kline-window-group">
             <view wx:for="{{klineWindows}}" wx:key="*this" class="triple-kline-window {{klineWindow === item ? 'active' : ''}}" data-days="{{item}}" bindtap="switchKlineWindow">{{item}}日</view>
           </view>
-          <text wx:if="{{klineView.isIntradayEstimate}}" class="triple-kline-estimate">盘中估算</text>
           <view class="triple-kline-meta">
             <text class="triple-kline-date">{{klineView.date}}</text>
             <text class="triple-kline-adjust">{{klineView.adjustLabel}}</text>
@@ -138,9 +135,9 @@
         </view>
         <view class="triple-kline-info-block">
           <view class="triple-kline-info-heading">G/S 主趋势与突破辅助标</view>
-          <view class="triple-kline-info-row"><text class="plain">G/S 主趋势带</text><text>默认核心波段参考：淡红底为 G 区间（偏多）、淡绿底为 S 区间（偏空）；拐点当日直标红 G / 绿 S 圆点，跨震荡与趋势市最稳健。</text></view>
+          <view class="triple-kline-info-row"><text class="plain">G/S 拐点标</text><text>G 为偏多信号、S 为偏空信号；触发日用矢量水滴标出，绿色 S 位于 K 线上方、黄色 G 位于 K 线下方。</text></view>
           <view class="triple-kline-info-row"><text class="plain">突破辅助标</text><text>趋势突破（强趋势市有效）、乖离减仓（短期过热分批落袋提示）、趋势走弱（跌破关键均线风控提示），不重绘。</text></view>
-          <view class="triple-kline-info-row"><text class="plain">暗盘资金副图</text><text>独立展示每日暗盘净流（红进绿出）及琥珀色累计暗盘趋势线，便于识别回踩期暗盘温和持续承接。</text></view>
+          <view class="triple-kline-info-row"><text class="plain">资金副图</text><text>展示每日大单金额与主力暗盘1日（红进绿出），以及当前周期窗口起点起的累计暗盘趋势线。</text></view>
         </view>
         <view class="triple-kline-info-block">
           <view class="triple-kline-info-heading">副图量能颜色（A 股红涨绿跌）</view>
@@ -183,12 +180,12 @@
     </view>
     <view class="detail-pagination"><button disabled="{{detailPage <= 1}}" data-step="-1" bindtap="changeDetailPage">上一页</button><button disabled="{{detailPage >= detailPages}}" data-step="1" bindtap="changeDetailPage">下一页</button></view>
     <view class="disclaimer">数据和图表来自互联网，由AI生成，仅供参考，不构成投资建议</view>
-    <module-links current="dark" />
+    <module-links current="dark" dark="{{true}}" />
     <canvas type="2d" id="periodFlowCanvas" class="period-flow-canvas"></canvas>
     <canvas type="2d" id="sharePosterCanvas" class="share-poster-canvas"></canvas>
   </block>
 </view>
-<persistent-tab-bar />
+<persistent-tab-bar dark="{{true}}" />
 <page-container show="{{!!flowPreview}}" duration="{{0}}" z-index="{{3000}}" custom-style="height:100%;background:#000;" bindafterleave="closeFlowPreview">
   <view class="period-preview" bindtap="closeFlowPreview">
     <image wx:if="{{flowPreview}}" src="{{flowPreview.path}}" style="width:{{flowPreview.width}}px;height:{{flowPreview.height}}px;" mode="aspectFit" show-menu-by-longpress />

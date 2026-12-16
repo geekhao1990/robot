@@ -16,6 +16,9 @@ function makeList(settings = {}) {
 }
 
 Component({
+  properties: {
+    dark: { type: Boolean, value: false },
+  },
   data: {
     selected: 0,
     list: makeList(),

@@ -2,3 +2,13 @@
 @import "../../styles/gift-card.wxss";
 
 .links{margin:32rpx 0;padding:24rpx 12rpx;background:#fff;border-radius:18rpx;border:1rpx solid #edf0f4;color:#343943}.title{font-size:25rpx;color:#8d96a3;margin:0 14rpx 22rpx}.grid{display:flex;flex-wrap:wrap;justify-content:center}.item{width:20%;display:flex;flex-direction:column;align-items:center;text-align:center;font-size:21rpx;line-height:1.5;min-height:126rpx}.item image{width:64rpx;height:64rpx;margin-bottom:10rpx}
+.links.dark{margin:0;padding:24rpx 12rpx 36rpx;background:#000;border:0;border-top:1rpx solid #242424;border-radius:0;color:#b7b7b7}.links.dark .title{color:#7f8388}
+.links-theme-dark .gift-panel { color: #d7d9dc; background: #111315; }
+.links-theme-dark .gift-close { color: #9aa0a7; }
+.links-theme-dark .gift-title { color: #f2f3f5; }
+.links-theme-dark .gift-description { color: #858b92; }
+.links-theme-dark .gift-input { color: #e4e6e9; background: #1a1d20; }
+.links-theme-dark .customer-service-panel { background: #111315; box-shadow: 0 20rpx 80rpx rgba(0, 0, 0, .55); }
+.links-theme-dark .customer-service-title { color: #f2f3f5; }
+.links-theme-dark .customer-service-tip { color: #92989f; }
+.links-theme-dark .customer-service-close { color: #a5aab1; background: #17191c; border-top-color: #292d31; }

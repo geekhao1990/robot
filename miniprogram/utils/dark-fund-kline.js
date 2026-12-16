@@ -146,7 +146,7 @@ function buildKlineModel(result, windowDays = 30) {
     allRows,
     cumulativeGrey: rowsWithCumulative.map(row => row.cumulativeGrey),
     hasQuant: rows.some(row => quantSet.has(row.date)),
-    hasFlow: rows.some(row => row.main !== null),
+    hasFlow: rows.some(row => row.listed !== null || row.grey !== null),
     hasDark,
     hasGs: rows.some(row => row.gs >= 1 && row.gs <= 4),
     srLadder: payload.srLadder || null,

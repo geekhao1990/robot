@@ -214,7 +214,7 @@ test('柱边金额采用固定CSS属性名，负数在柱底、正数在柱顶�
 test('页面去除外层卡片和左右padding，3/5日净流入沿用1日数字字体并加粗', () => {
   const styles = resultStyles();
   const rule = name => styles.match(new RegExp(`\\.${name} \\{([^}]+)\\}`))[1];
-  assert.match(rule('page'), /padding: 24rpx 20px calc\(144rpx \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(rule('page'), /padding:\s*24rpx 0 70rpx/);
   assert.match(rule('card'), /padding: 30rpx 0/);
   assert.match(rule('card'), /border-radius: 0; box-shadow: none/);
   assert.match(rule('trend-value'), /font-family: "Bahnschrift", "DarkFlowDigits"/);
@@ -223,13 +223,11 @@ test('页面去除外层卡片和左右padding，3/5日净流入沿用1日数字
   assert.doesNotMatch(styles, /\.detail-title::before/);
 });
 
-test('紧凑头部保留数据时间、分享图和金手指入口；周期选中红底白字', () => {
+test('紧凑头部保留数据时间和金手指入口；周期选中红底白字', () => {
   const markup = resultMarkup();
   assert.match(markup, /数据时间 \{\{result.displayDataTime\}\}/);
   assert.doesNotMatch(markup, /查询快照|数据日期 \{\{result.tradeDate/);
-  assert.equal((markup.match(/bindtap="generateSharePoster"/g) || []).length, 1);
-  assert.match(markup, /data-no-qr="true" bindtap="generateSharePoster"/);
-  assert.match(markup, /生成分享图/);
+  assert.doesNotMatch(markup, /bindtap="generateSharePoster"/);
   assert.match(markup, /bindtap="openGoldPreview"/);
   assert.match(markup, /查看今日金手指阴阳谱/);
   assert.match(markup, /fund-heading-row[\s\S]*资金流向[\s\S]*fund-period-tabs/);
@@ -305,16 +303,24 @@ test('全屏资金图按设备像素比导出高分画布，预览仍使用原�
     [], [makeNode(), makeNode(), makeNode()], [makeNode(), makeNode(), makeNode()],
   ];
   const scaleCalls = [];
+  const fillStyles = [];
+  const drawImageCalls = [];
   const context = new Proxy({
     measureText: text => ({ width: String(text).length * 6 }),
     scale: (...args) => scaleCalls.push(args),
+    fillText: () => {},
+    drawImage: (...args) => drawImageCalls.push(args),
   }, {
     get(target, key) {
       if (key in target) return target[key];
       if (typeof key === 'string') target[key] = () => {};
       return target[key];
     },
-    set(target, key, value) { target[key] = value; return true; },
+    set(target, key, value) {
+      if (key === 'fillStyle') fillStyles.push(value);
+      target[key] = value;
+      return true;
+    },
   });
   const canvas = {
     width: 0, height: 0, getContext: () => context,
@@ -358,6 +364,15 @@ test('全屏资金图按设备像素比导出高分画布，预览仍使用原�
     assert.equal(exported.destWidth, 960);
     assert.equal(exported.destHeight, 720);
     assert.deepEqual(result, { path: '/tmp/flow.png', width: 320, height: 240 });
+    assert.ok(fillStyles.includes('#fff'));
+    assert.ok(drawImageCalls.length > 0);
+
+    fillStyles.length = 0;
+    drawImageCalls.length = 0;
+    const darkResult = await exportPeriodFlow('page', flow, 'main', { dark: true });
+    assert.deepEqual(darkResult, { path: '/tmp/flow.png', width: 320, height: 240 });
+    assert.ok(fillStyles.includes('#000'));
+    assert.equal(drawImageCalls.length, 0);
   } finally {
     global.wx = previousWx;
   }

@@ -20,13 +20,13 @@ function canvasPixelRatio(wxApi) {
   return pixelRatio;
 }
 
-function paint(canvas, atlas, bounds, nodes, flow) {
+function paint(canvas, atlas, bounds, nodes, flow, options = {}) {
   const pixelRatio = canvasPixelRatio(wx);
   canvas.width = Math.round(bounds.width * pixelRatio);
   canvas.height = Math.round(bounds.height * pixelRatio);
   const ctx = canvas.getContext('2d');
   ctx.scale(pixelRatio, pixelRatio);
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = options.dark ? '#000' : '#fff';
   ctx.fillRect(0, 0, bounds.width, bounds.height);
   ctx.translate(-bounds.left, -bounds.top);
   function box(n, color, radius = 0) {
@@ -45,7 +45,7 @@ function paint(canvas, atlas, bounds, nodes, flow) {
     ctx.font = (n.fontWeight || '400') + ' ' + size + 'px ' + (n.fontFamily || 'sans-serif');
     ctx.fillStyle = n.color;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    if (!face) return ctx.fillText(value, n.left + n.width/2, mid, n.width);
+    if (!face || options.dark) return ctx.fillText(value, n.left + n.width/2, mid, n.width);
     // Atlas cells use the original OFL font subsets, including their narrow numeric glyphs.
     const widths = Array.from(value, char => {
       const i = face.indexOf(char);
@@ -66,7 +66,7 @@ function paint(canvas, atlas, bounds, nodes, flow) {
     });
   }
   const menu = nodes.menu[0];
-  box({ ...menu, top: menu.bottom-parseFloat(menu.borderBottomWidth || 1), height: parseFloat(menu.borderBottomWidth || 1) }, '#d5d5d5');
+  box({ ...menu, top: menu.bottom-parseFloat(menu.borderBottomWidth || 1), height: parseFloat(menu.borderBottomWidth || 1) }, options.dark ? '#242424' : '#d5d5d5');
   nodes.menuText.forEach((n,i)=>write(n,['看点','资讯','盘口','资金','社区','简况(F10)'][i],null,0,-(parseFloat(n.paddingBottom)||0)/2));
   for (const key of ['indicator','mark','summary','zero','bar','dot','stem']) {
     nodes[key].forEach(n=>box(n,n.backgroundColor,parseFloat(n.borderRadius)||0));
@@ -74,7 +74,7 @@ function paint(canvas, atlas, bounds, nodes, flow) {
   write(nodes.title[0], '主力流向('+flow.unitLabel+')');
   write(nodes.link[0], '查看港资动向');
   const t=nodes.triangle[0];
-  ctx.fillStyle='#666'; ctx.beginPath(); ctx.moveTo(t.left,t.top); ctx.lineTo(t.right,t.top);
+  ctx.fillStyle=options.dark ? '#8d9298' : '#666'; ctx.beginPath(); ctx.moveTo(t.left,t.top); ctx.lineTo(t.right,t.top);
   ctx.lineTo(t.left+t.width/2,t.bottom); ctx.closePath(); ctx.fill();
   const icon=nodes.info[0];
   ctx.strokeStyle=icon.borderTopColor; ctx.lineWidth=parseFloat(icon.borderTopWidth)||1;
@@ -93,7 +93,7 @@ function paint(canvas, atlas, bounds, nodes, flow) {
   });
 }
 
-function exportPeriodFlow(page, flow, view) {
+function exportPeriodFlow(page, flow, view, options = {}) {
   return new Promise((resolve,reject)=>{
     const query=wx.createSelectorQuery().in(page);
     query.select('.one-day-flow').fields({rect:true,size:true,dataset:true});
@@ -111,7 +111,7 @@ function exportPeriodFlow(page, flow, view) {
           atlas.onload=loaded; atlas.onerror=failed; atlas.src='/images/period-flow-glyphs.png';
         });
         const nodes=Object.fromEntries(Object.keys(layers).map((key,i)=>[key,rows[i+2]]));
-        paint(canvas,atlas,bounds,nodes,flow);
+        paint(canvas,atlas,bounds,nodes,flow,options);
         wx.canvasToTempFilePath({canvas,fileType:'png',destWidth:canvas.width,destHeight:canvas.height,
           success:file=>resolve({ path:file.tempFilePath, width:bounds.width, height:bounds.height }),fail:reject},page);
       } catch(error) { reject(error); }

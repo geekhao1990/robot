@@ -20,41 +20,35 @@ const {
 const YELLOW = '#ffe50a';
 const TREND_AREA_RED = '#ff3833';
 const TREND_AREA_GREEN = '#00b65b';
-const KLINE_SCALE = 1.25;
+const KLINE_SCALE = 1.5;
 const KLINE_BASE_HEIGHT = 244;
 const KLINE_HEIGHT = KLINE_BASE_HEIGHT * KLINE_SCALE;
 const KLINE_FORMER_PAGE_INSET = 40;
 const KLINE_COLORS = {
-  background: '#ffffff',
-  text: '#525252',
-  axisText: '#737373',
-  grid: '#f5f5f5',
-  border: '#e5e5e5',
-  crosshair: '#a3a3a3',
-  crosshairLabel: '#404040',
-  up: '#D61B22',
-  down: '#0A7F55',
-  volumeUp: 'rgba(225, 29, 72, 0.80)',
-  volumeDown: 'rgba(5, 150, 105, 0.80)',
-  volumePurple: 'rgba(147, 51, 234, 0.78)',
-  neutral: 'rgba(148, 163, 184, 0.36)',
-  amber: '#d97706',
-  amberLine: 'rgba(217, 119, 6, 0.78)',
-  ema10: '#0ea5e9',
-  ema20: '#f59e0b',
-  ema50: '#a855f7',
-  ema200: '#64748b',
-  ma5: '#f59e0b',
-  ma10: '#0ea5e9',
-  ma20: '#a855f7',
-  sky: '#0284c7',
-  stop: '#ea580c',
-  gTint: 'rgba(225, 29, 72, 0.055)',
-  sTint: 'rgba(5, 150, 105, 0.05)',
-  gZone: 'rgba(225, 29, 72, 0.34)',
-  gTrigger: '#e11d48',
-  sZone: 'rgba(5, 150, 105, 0.34)',
-  sTrigger: '#059669',
+  background: '#000000',
+  text: '#d9dce0',
+  axisText: '#7f858d',
+  grid: '#1b1e22',
+  border: '#2b2f34',
+  crosshair: '#8d9299',
+  crosshairLabel: '#4d535a',
+  up: '#ff3833',
+  down: '#00b65b',
+  volumeUp: 'rgba(255, 56, 51, 0.86)',
+  volumeDown: 'rgba(0, 182, 91, 0.86)',
+  volumePurple: 'rgba(177, 92, 255, 0.86)',
+  neutral: 'rgba(125, 133, 143, 0.42)',
+  amber: '#ffae00',
+  amberLine: 'rgba(255, 174, 0, 0.82)',
+  ema10: '#2ea9ff',
+  ema20: '#ffae00',
+  ema50: '#d56eff',
+  ema200: '#7d8590',
+  ma5: '#ffae00',
+  ma10: '#2ea9ff',
+  ma20: '#d56eff',
+  sky: '#39b9ef',
+  stop: '#ff7b32',
 };
 
 function klineScale(value) {
@@ -278,6 +272,9 @@ function buildKlineView(result, model, row, options) {
     mainText: formatMoney(row.main),
     mainTone: toneClass(row.main),
     hasMain: row.main !== null,
+    listedText: formatMoney(row.listed),
+    listedTone: toneClass(row.listed),
+    hasListed: row.listed !== null,
     legend: klineLegend(model, row, options.showExtended),
     levelItems: klineLevelItems(model, options.showExtended),
     adjustLabel: model.adjustLabel,
@@ -287,7 +284,6 @@ function buildKlineView(result, model, row, options) {
 
 function klinePaneTitle(context, x, y, segments, maxWidth = 0) {
   context.save();
-  context.font = '600 10.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   context.textBaseline = 'middle';
   context.textAlign = 'left';
   const weights = segments.map(segment => Math.max(0.01, Number(segment.weight) || 1));
@@ -300,21 +296,30 @@ function klinePaneTitle(context, x, y, segments, maxWidth = 0) {
     context.rect(x, y, maxWidth, boxHeight + 1);
     context.clip();
   }
-  drawRoundRect(context, x, y, boxWidth, boxHeight, 4);
-  context.fillStyle = 'rgba(255, 255, 255, 0.92)';
-  context.fill();
   let cursor = x + 5;
   const centerY = y + 9;
   segments.forEach((segment, index) => {
     const slotWidth = innerWidth * weights[index] / totalWeight;
-    const textWidth = Math.max(1, slotWidth - 2.5);
+    if (!segment.text) {
+      cursor += slotWidth;
+      return;
+    }
+    const arrowWidth = segment.arrow ? 11 : 0;
+    const textWidth = Math.max(1, slotWidth - 2.5 - arrowWidth);
     context.save();
     context.beginPath();
     context.rect(cursor, y + 1, textWidth, boxHeight - 2);
     context.clip();
-    context.fillStyle = segment.color || '#475569';
+    context.font = `${segment.fontWeight || 400} 10.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
+    context.fillStyle = segment.color || KLINE_COLORS.text;
     context.fillText(segment.text, cursor, centerY);
+    const renderedWidth = Math.min(textWidth, context.measureText(segment.text).width);
     context.restore();
+    if (segment.arrow) {
+      const arrowX = Math.min(cursor + slotWidth - 9, cursor + renderedWidth + 4);
+      drawPaneArrow(context, arrowX, centerY, segment.arrow === 'up',
+        segment.arrow === 'up' ? KLINE_COLORS.up : KLINE_COLORS.down);
+    }
     cursor += slotWidth;
   });
   context.restore();
@@ -348,11 +353,72 @@ function drawKlineSeries(context, rows, xAt, yAt, key, color, width = 1, dash = 
 
 function klineToneColor(value) {
   const number = Number(value);
-  if (!Number.isFinite(number) || Math.abs(number) < 0.000001) return '#64748b';
+  if (!Number.isFinite(number) || Math.abs(number) < 0.000001) return '#767c84';
   return number > 0 ? KLINE_COLORS.up : KLINE_COLORS.down;
 }
 
-function drawKlineAxisLabel(context, x, y, width, text, background) {
+function drawPaneArrow(context, x, centerY, up, color) {
+  context.save();
+  context.strokeStyle = color;
+  context.lineWidth = 1.4;
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  context.beginPath();
+  context.moveTo(x + 3, centerY + 4);
+  context.lineTo(x + 3, centerY - 4);
+  context.stroke();
+  context.beginPath();
+  if (up) {
+    context.moveTo(x, centerY - 1);
+    context.lineTo(x + 3, centerY - 4.5);
+    context.lineTo(x + 6, centerY - 1);
+  } else {
+    context.moveTo(x, centerY + 1);
+    context.lineTo(x + 3, centerY + 4.5);
+    context.lineTo(x + 6, centerY + 1);
+  }
+  context.stroke();
+  context.restore();
+}
+
+function paneArrowTone(current, previous) {
+  if (!Number.isFinite(current) || !Number.isFinite(previous)) return '';
+  return current > previous ? 'up' : 'down';
+}
+
+function drawGsWaterdrop(context, cx, top, isG) {
+  const width = 16;
+  const height = 19;
+  const sx = width / 52;
+  const sy = height / 62;
+  context.save();
+  context.translate(cx - 26 * sx, top);
+  if (isG) {
+    context.scale(sx, sy);
+  } else {
+    context.translate(0, 61 * sy);
+    context.scale(sx, -sy);
+  }
+  context.beginPath();
+  context.moveTo(26, 3);
+  context.bezierCurveTo(22.6, 9, 6, 22.7, 6, 37);
+  context.bezierCurveTo(6, 48.7, 14.9, 58, 26, 58);
+  context.bezierCurveTo(37.1, 58, 46, 48.7, 46, 37);
+  context.bezierCurveTo(46, 22.7, 29.4, 9, 26, 3);
+  context.closePath();
+  context.fillStyle = isG ? '#ffff00' : '#00f100';
+  context.fill();
+  context.restore();
+  context.save();
+  context.fillStyle = isG ? '#ff5a2b' : '#003c00';
+  context.font = '800 10px "Arial Black", "Bahnschrift", "PingFang SC", sans-serif';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText(isG ? 'G' : 'S', cx, top + height * (isG ? 0.60 : 0.39));
+  context.restore();
+}
+
+function drawKlineAxisLabel(context, x, y, width, text, background, textColor = '#ffffff') {
   context.save();
   context.font = '600 10px "Bahnschrift", "PingFang SC", sans-serif';
   context.textAlign = 'center';
@@ -360,7 +426,7 @@ function drawKlineAxisLabel(context, x, y, width, text, background) {
   drawRoundRect(context, x, y - 9, width, 18, 4);
   context.fillStyle = background;
   context.fill();
-  context.fillStyle = '#ffffff';
+  context.fillStyle = textColor;
   context.fillText(text, x + width / 2, y);
   context.restore();
 }
@@ -390,7 +456,7 @@ function drawKlineHeaderOverlay(context, geometry, model, selected, showMa) {
   const priceWidth = Math.max(60, Math.round(currentWidth * 0.49));
   const changeWidth = Math.max(0, currentWidth - labelWidth - priceWidth);
   drawKlineSlotText(context, '现', left, quoteY, labelWidth,
-    '600 11.25px -apple-system, "PingFang SC", sans-serif', '#737373');
+    '600 11.25px -apple-system, "PingFang SC", sans-serif', '#8b9096');
   drawKlineSlotText(context, priceText(selected.close, model.priceDecimals), left + labelWidth, quoteY, priceWidth,
     '800 20px "Bahnschrift", "PingFang SC", sans-serif', tone);
   drawKlineSlotText(context, formatPercent(selected.changePct), left + labelWidth + priceWidth, quoteY, changeWidth,
@@ -402,9 +468,9 @@ function drawKlineHeaderOverlay(context, geometry, model, selected, showMa) {
     ['低', priceText(selected.low, model.priceDecimals)],
   ].forEach(([label, value]) => {
     drawKlineSlotText(context, label, cursor, quoteY, 14,
-      '600 11.25px -apple-system, "PingFang SC", sans-serif', '#8a8a8a');
+      '600 11.25px -apple-system, "PingFang SC", sans-serif', '#8b9096');
     drawKlineSlotText(context, value, cursor + 14, quoteY, Math.max(0, quoteWidth - 15),
-      '600 11.875px "Bahnschrift", "PingFang SC", sans-serif', '#3f3f46');
+      '600 11.875px "Bahnschrift", "PingFang SC", sans-serif', '#d4d7db');
     cursor += quoteWidth;
   });
   if (!showMa) return;
@@ -461,12 +527,12 @@ function renderTripleKlineChart(context, width, options) {
   const mainBottomInner = geometry.chartBottom;
   const mainY = value => mainTopInner + (mainMax - value) / (mainMax - mainMin) * (mainBottomInner - mainTopInner);
 
-  const mainValuesVisible = rows.map(row => row.main).filter(Number.isFinite);
-  const mainMaximum = Math.max(1, ...mainValuesVisible.map(value => Math.abs(value)));
+  const listedValuesVisible = rows.map(row => row.listed).filter(Number.isFinite);
+  const listedMaximum = Math.max(1, ...listedValuesVisible.map(value => Math.abs(value)));
   const flowHeight = geometry.flowBottom - geometry.flowTop;
   const flowZero = geometry.flowTop + flowHeight * 0.72;
   const flowAmplitude = flowHeight * 0.24;
-  const flowY = value => flowZero - value / mainMaximum * flowAmplitude;
+  const flowY = value => flowZero - value / listedMaximum * flowAmplitude;
 
   const volumeMaximum = Math.max(1, ...rows.flatMap(row => [row.dollarVol, row.avgDvol20d]).filter(Number.isFinite));
   const volumeHeight = geometry.volumeBottom - geometry.volumeTop;
@@ -496,20 +562,6 @@ function renderTripleKlineChart(context, width, options) {
     Math.round((rows.length - 1) * 0.75), rows.length - 1])].filter(index => index >= 0 && index < rows.length);
   const selected = rows[selectedIndex];
   const selectedX = xAt(selectedIndex);
-
-  if (options.showGs) {
-    context.save();
-    context.beginPath();
-    context.rect(plotLeft, geometry.mainTop, plotWidth, geometry.mainBottom - geometry.mainTop);
-    context.clip();
-    rows.forEach((row, index) => {
-      if (!row.gs || row.gs < 1 || row.gs > 4) return;
-      const x = xAt(index);
-      context.fillStyle = row.gs >= 3 ? KLINE_COLORS.gTint : KLINE_COLORS.sTint;
-      context.fillRect(x - step * 0.5, geometry.mainTop, step, geometry.mainBottom - geometry.mainTop);
-    });
-    context.restore();
-  }
 
   context.save();
   context.strokeStyle = KLINE_COLORS.grid;
@@ -593,26 +645,6 @@ function renderTripleKlineChart(context, width, options) {
   context.beginPath();
   context.rect(plotLeft, geometry.chartTop, plotWidth, geometry.mainBottom - geometry.chartTop);
   context.clip();
-  if (options.showGs) {
-    rows.forEach((row, index) => {
-      if (!row.gs || row.gs < 1 || row.gs > 4) return;
-      const x = xAt(index);
-      const trigger = row.gs === 2 || row.gs === 3;
-      const stripHeight = trigger ? 10 : 7;
-      const stripWidth = Math.max(1.5, step * (trigger ? 0.51 : 0.46));
-      context.fillStyle = row.gs >= 3 ? (trigger ? KLINE_COLORS.gTrigger : KLINE_COLORS.gZone)
-        : (trigger ? KLINE_COLORS.sTrigger : KLINE_COLORS.sZone);
-      context.fillRect(x - stripWidth / 2, geometry.mainBottom - stripHeight, stripWidth, stripHeight);
-      if (row.gsIntraday) {
-        context.save();
-        context.strokeStyle = '#d97706';
-        context.lineWidth = 1;
-        context.setLineDash([2, 2]);
-        context.strokeRect(x - stripWidth / 2 + 0.5, geometry.mainBottom - stripHeight + 0.5, Math.max(1, stripWidth - 1), Math.max(1, stripHeight - 1));
-        context.restore();
-      }
-    });
-  }
   rows.forEach((row, index) => {
     const x = xAt(index);
     const up = row.close >= row.open;
@@ -709,17 +741,10 @@ function renderTripleKlineChart(context, width, options) {
       if (!row.gsMeta || !row.gsMeta.marker) return;
       const x = xAt(index);
       const isG = row.gs === 3;
-      const y = isG
-        ? Math.min(geometry.chartBottom - 10, mainY(row.low) + 11.25)
-        : Math.max(geometry.chartTop + 10, mainY(row.high) - 11.25);
-      context.fillStyle = isG ? KLINE_COLORS.up : KLINE_COLORS.down;
-      context.beginPath();
-      context.arc(x, y, 7.5, 0, Math.PI * 2);
-      context.fill();
-      context.fillStyle = '#ffffff';
-      context.font = '700 10px "Bahnschrift", "PingFang SC", sans-serif';
-      context.textAlign = 'center';
-      context.fillText(row.gsMeta.marker, x, y + 0.6);
+      const top = isG
+        ? Math.min(geometry.chartBottom - 19, mainY(row.low) + 4)
+        : Math.max(geometry.chartTop + 1, mainY(row.high) - 23);
+      drawGsWaterdrop(context, x, top, isG);
     });
   }
   context.restore();
@@ -757,13 +782,13 @@ function renderTripleKlineChart(context, width, options) {
   context.stroke();
   context.restore();
   rows.forEach((row, index) => {
-    if (!Number.isFinite(row.main)) return;
+    if (!Number.isFinite(row.listed)) return;
     const x = xAt(index);
-    const y = flowY(row.main);
+    const y = flowY(row.listed);
     const top = Math.min(flowZero, y);
     const height = Math.max(1, Math.abs(flowZero - y));
-    context.fillStyle = row.main > 0 ? KLINE_COLORS.volumeUp
-      : row.main < 0 ? KLINE_COLORS.volumeDown : KLINE_COLORS.neutral;
+    context.fillStyle = row.listed > 0 ? KLINE_COLORS.volumeUp
+      : row.listed < 0 ? KLINE_COLORS.volumeDown : KLINE_COLORS.neutral;
     context.fillRect(x - Math.max(1, step * 0.34), top, Math.max(2, step * 0.68), height);
   });
   context.restore();
@@ -786,12 +811,24 @@ function renderTripleKlineChart(context, width, options) {
     const y = darkY(row.grey);
     const top = Math.min(darkZero, y);
     const height = Math.max(1, Math.abs(darkZero - y));
-    context.fillStyle = row.grey > 0 ? 'rgba(225, 29, 72, 0.85)'
-      : row.grey < 0 ? 'rgba(5, 150, 105, 0.85)' : 'rgba(148, 163, 184, 0.35)';
+    context.fillStyle = row.grey > 0 ? KLINE_COLORS.up
+      : row.grey < 0 ? KLINE_COLORS.down : KLINE_COLORS.neutral;
     context.fillRect(x - Math.max(1, step * 0.34), top, Math.max(2, step * 0.68), height);
   });
   drawKlineSeries(context, rows, xAt, cumulativeY, 'cumulativeGrey', KLINE_COLORS.amber, 2);
   context.restore();
+
+  const supportLabelRows = supportLines
+    .filter(line => Number(line.price) > 0)
+    .map(line => ({ ...line, y: mainY(line.price) }))
+    .filter(line => line.y >= geometry.chartTop + 7.5 && line.y <= geometry.chartBottom - 7.5)
+    .sort((a, b) => a.y - b.y);
+  let supportLabelCursor = geometry.chartTop + 8.75;
+  const supportLabelRowsPlaced = supportLabelRows.map((line) => {
+    const y = Math.min(geometry.chartBottom - 8.75, Math.max(line.y, supportLabelCursor));
+    supportLabelCursor = y + 18.75;
+    return { ...line, y };
+  });
 
   context.save();
   context.fillStyle = KLINE_COLORS.axisText;
@@ -800,53 +837,52 @@ function renderTripleKlineChart(context, width, options) {
   const axisTextRight = width - 3;
   for (let part = 0; part <= 4; part += 1) {
     const value = mainMax - (mainMax - mainMin) * part / 4;
-    const y = geometry.chartTop + (geometry.chartBottom - geometry.chartTop) * part / 4;
-    context.fillText(priceText(value, decimals), axisTextRight, Math.min(geometry.chartBottom, Math.max(geometry.chartTop + 6.25, y)));
+    const y = Math.min(geometry.chartBottom, Math.max(geometry.chartTop + 6.25,
+      geometry.chartTop + (geometry.chartBottom - geometry.chartTop) * part / 4));
+    if (supportLabelRowsPlaced.some(label => Math.abs(label.y - y) < 15)) continue;
+    context.fillText(priceText(value, decimals), axisTextRight, y);
   }
   context.fillText(formatVolume(volumeMaximum), axisTextRight, geometry.volumeTop + 20);
   context.fillText('0', axisTextRight, geometry.volumeBottom - 3.75);
-  context.fillText(formatMoney(mainMaximum), axisTextRight, geometry.flowTop + 15);
+  context.fillText(formatMoney(listedMaximum), axisTextRight, geometry.flowTop + 15);
   context.fillText('0', axisTextRight, flowZero);
-  context.fillText(formatMoney(-mainMaximum), axisTextRight, geometry.flowBottom - 3.75);
+  context.fillText(formatMoney(-listedMaximum), axisTextRight, geometry.flowBottom - 3.75);
   context.fillText(formatMoney(darkMaximum), axisTextRight, geometry.darkTop + 15);
   context.fillText('0', axisTextRight, darkZero);
   context.fillText(formatMoney(-darkMaximum), axisTextRight, geometry.darkBottom - 3.75);
   context.restore();
 
-  const supportLabels = supportLines
-    .filter(line => Number(line.price) > 0)
-    .map(line => ({ ...line, y: mainY(line.price) }))
-    .filter(line => line.y >= geometry.chartTop + 7.5 && line.y <= geometry.chartBottom - 7.5)
-    .sort((a, b) => a.y - b.y);
-  let supportLabelCursor = geometry.chartTop + 8.75;
-  supportLabels.forEach(line => {
-    const y = Math.min(geometry.chartBottom - 8.75, Math.max(line.y, supportLabelCursor));
-    drawKlineAxisLabel(context, plotRight + 1, y, geometry.axisWidth - 2, `${line.title} ${priceText(line.price, decimals)}`, line.color);
-    supportLabelCursor = y + 18.75;
+  supportLabelRowsPlaced.forEach(line => {
+    const labelText = line.color === KLINE_COLORS.amber || line.color === KLINE_COLORS.sky ? '#080a0c' : '#ffffff';
+    drawKlineAxisLabel(context, plotRight + 1, line.y, geometry.axisWidth - 2,
+      `${line.title} ${priceText(line.price, decimals)}`, line.color, labelText);
   });
 
   const volumeRatio = selected.volRatio > 0 ? `${Math.round(selected.volRatio)}%` : '--';
+  const previousRow = selectedIndex > 0 ? rows[selectedIndex - 1] : null;
+  const listedArrow = previousRow ? paneArrowTone(selected.listed, previousRow.listed) : '';
+  const darkArrow = previousRow ? paneArrowTone(selected.grey, previousRow.grey) : '';
+  const cumulativeStart = rows[0] && rows[0].date ? rows[0].date.slice(5) : selected.date.slice(5);
   klinePaneTitle(context, plotLeft + 5, geometry.volumeTop + 2.5, [
-    { text: '成交额', color: '#475569', weight: 1.35 },
-    { text: formatVolume(selected.dollarVol), color: '#171717', weight: 2.15 },
-    { text: '20日均', color: '#64748b', weight: 1.55 },
-    { text: formatVolume(selected.avgDvol20d), color: KLINE_COLORS.amber, weight: 2.15 },
-    { text: '成交量/50日均量', color: '#64748b', weight: 3.25 },
-    { text: volumeRatio, color: '#475569', weight: 1.15 },
+    { text: '成交额', color: '#8f959d', weight: 1.15, fontWeight: 400 },
+    { text: formatVolume(selected.dollarVol), color: '#e5e7ea', weight: 1.35, fontWeight: 400 },
+    { text: '20日均', color: '#8f959d', weight: 1.15, fontWeight: 400 },
+    { text: formatVolume(selected.avgDvol20d), color: KLINE_COLORS.amber, weight: 1.35, fontWeight: 400 },
+    { text: '成交量/50日均量', color: '#8f959d', weight: 2.75, fontWeight: 400 },
+    { text: volumeRatio, color: '#d7d9dd', weight: 0.90, fontWeight: 400 },
   ], plotWidth - 10);
 
   klinePaneTitle(context, plotLeft + 5, geometry.flowTop + 2.5, [
-    { text: '主力净额', color: '#475569', weight: 1.70 },
-    { text: formatMoney(selected.main), color: klineToneColor(selected.main), weight: 2.20 },
-    { text: '明盘', color: '#64748b', weight: 1.25 },
-    { text: formatMoney(selected.listed), color: klineToneColor(selected.listed), weight: 2.20 },
+    { text: '大单金额：', color: '#8f959d', weight: 0.75, fontWeight: 400 },
+    { text: formatMoney(selected.listed), color: klineToneColor(selected.listed), weight: 0.95, fontWeight: 400, arrow: listedArrow },
+    { text: '', weight: 2.30 },
   ], plotWidth - 10);
 
   klinePaneTitle(context, plotLeft + 5, geometry.darkTop + 2.5, [
-    { text: '暗盘净额', color: '#475569', weight: 1.65 },
-    { text: formatMoney(selected.grey), color: klineToneColor(selected.grey), weight: 2.05 },
-    { text: `${selected.date.slice(5)} 起累计`, color: '#64748b', weight: 2.85 },
-    { text: formatMoney(selected.cumulativeGrey), color: klineToneColor(selected.cumulativeGrey), weight: 2.05 },
+    { text: '主力暗盘1日：', color: '#8f959d', weight: 1.55, fontWeight: 400 },
+    { text: formatMoney(selected.grey), color: klineToneColor(selected.grey), weight: 1.15, fontWeight: 400, arrow: darkArrow },
+    { text: `${cumulativeStart} 起累计`, color: '#8f959d', weight: 1.55, fontWeight: 400 },
+    { text: formatMoney(selected.cumulativeGrey), color: klineToneColor(selected.cumulativeGrey), weight: 1.15, fontWeight: 400 },
   ], plotWidth - 10);
   drawKlineHeaderOverlay(context, geometry, model, selected, options.showMa);
   const volumeTag = klineVolumeTag(selected);
@@ -887,8 +923,16 @@ function renderTripleKlineChart(context, width, options) {
   context.fillStyle = KLINE_COLORS.axisText;
   context.font = '10px "Bahnschrift", "PingFang SC", sans-serif';
   context.textAlign = 'center';
-  tickIndexes.forEach(index => {
+  const dateTicks = [];
+  tickIndexes.forEach((index, position) => {
     const x = Math.min(plotRight - 20, Math.max(plotLeft + (volumeTag ? 65 : 20), xAt(index)));
+    if (!dateTicks.length || x - dateTicks[dateTicks.length - 1].x >= 32) {
+      dateTicks.push({ index, x });
+    } else if (position === tickIndexes.length - 1) {
+      dateTicks[dateTicks.length - 1] = { index, x };
+    }
+  });
+  dateTicks.forEach(({ index, x }) => {
     context.fillText(rows[index].date.slice(5), x, geometry.timeTop + 8.75);
   });
   context.restore();
@@ -1218,7 +1262,7 @@ Page({
     // Finish exporting one bitmap before repainting the same canvas for another period.
     const job = (this.flowExportQueue || Promise.resolve()).then(async () => {
       if (this._unloaded || jobs !== this.flowImageJobs) return '';
-      const file = await exportPeriodFlow(this, flow, view);
+      const file = await exportPeriodFlow(this, flow, view, { dark: true });
       if (!file || this._unloaded || jobs !== this.flowImageJobs) return '';
       this.setData({ flowImages: { ...this.data.flowImages, [view]: file } });
       return file;

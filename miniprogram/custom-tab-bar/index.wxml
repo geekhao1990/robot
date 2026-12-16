@@ -1,6 +1,6 @@
 <import src="../templates/customer-service.wxml" />
 <import src="../templates/gift-card.wxml" />
-<view class="tab-bar {{quickVisible ? 'menu-open' : ''}}" style="background-color: #ffffff;">
+<view class="tab-bar {{dark ? 'dark' : ''}} {{quickVisible ? 'menu-open' : ''}}" style="background-color: {{dark ? '#0b0b0b' : '#ffffff'}};">
   <view class="tab-solid-background" aria-hidden="true"></view>
   <block wx:for="{{list}}" wx:key="text">
     <view
@@ -19,7 +19,7 @@
   </block>
   <view wx:if="{{quickVisible}}" class="tab-dimmer" catchtap="closeQuickEntry" catchtouchmove="noop"></view>
 </view>
-<view wx:if="{{quickVisible}}" class="quick-mask" catchtap="closeQuickEntry" catchtouchmove="noop">
+<view wx:if="{{quickVisible}}" class="quick-mask {{dark ? 'dark' : ''}}" catchtap="closeQuickEntry" catchtouchmove="noop">
   <view class="quick-sheet" catchtap="noop" role="dialog" aria-label="功能菜单">
     <view class="quick-grid">
       <view wx:for="{{quickEntries}}" wx:key="id" class="quick-entry" data-id="{{item.id}}" bindtap="chooseQuickEntry">
@@ -29,5 +29,7 @@
     </view>
   </view>
 </view>
-<template wx:if="{{customerServiceVisible}}" is="customer-service" />
-<template is="gift-card" data="{{visible: giftModalVisible, code: giftCode, focused: giftInputFocused, redeeming: redeemingGift}}" />
+<view class="{{dark ? 'tab-theme-dark' : ''}}">
+  <template wx:if="{{customerServiceVisible}}" is="customer-service" />
+  <template is="gift-card" data="{{visible: giftModalVisible, code: giftCode, focused: giftInputFocused, redeeming: redeemingGift}}" />
+</view>
