@@ -131,8 +131,11 @@ test('金额、量能、涨跌幅和 G/S 文案沿用源站规则', () => {
   assert.equal(formatMoney(123456789), '+1.23亿');
   assert.equal(formatMoney(-12345.6), '-1.2万');
   assert.equal(formatMoney(0), '0');
-  assert.equal(formatVolume(12500), '1.25亿');
-  assert.equal(formatVolume(321), '321万');
+  assert.equal(formatVolume(2296170000), '22.96亿');
+  assert.equal(formatVolume(1986539400), '19.87亿');
+  assert.equal(formatVolume(3473810500), '34.74亿');
+  assert.equal(formatVolume(3210000), '321万');
+  assert.equal(formatVolume(321), '321');
   assert.equal(formatPercent(1.234), '+1.23%');
   assert.equal(formatPercent(-0.5), '-0.50%');
   assert.deepEqual(gsMeta(3, false), { gs: 3, label: 'G 信号', tone: 'up', trigger: true, marker: 'G' });

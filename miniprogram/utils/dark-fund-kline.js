@@ -173,8 +173,9 @@ function formatMoney(value) {
 function formatVolume(value) {
   const number = numberOrNull(value);
   if (number === null || number < 0) return '--';
-  if (number >= 10000) return `${(number / 10000).toFixed(2)}亿`;
-  return `${Math.round(number)}万`;
+  if (number >= 100000000) return `${(number / 100000000).toFixed(2)}亿`;
+  if (number >= 10000) return `${Math.round(number / 10000)}万`;
+  return `${Math.round(number)}`;
 }
 
 function formatPercent(value, plus = true) {
