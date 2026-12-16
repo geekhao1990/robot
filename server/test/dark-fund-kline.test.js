@@ -223,7 +223,25 @@ test('三联 K 线画布支持 120 日、量能、全撑压和十字光标', () 
   const canvas = createCanvas(375, 366);
   assert.equal(vm.runInContext('KLINE_HEIGHT', context), 366);
   assert.equal(context.klineGeometry(375).axisWidth, 54);
-  assert.doesNotThrow(() => context.renderTripleKlineChart(canvas.getContext('2d'), 375, {
+  const colors = vm.runInContext('KLINE_COLORS', context);
+  assert.equal(colors.crosshair, '#ffffff');
+  assert.equal(colors.crosshairLabel, '#2f78d6');
+  assert.equal(colors.ema10, '#d56eff');
+  assert.equal(colors.ema50, '#38d878');
+  const drawContext = canvas.getContext('2d');
+  const strokes = [];
+  const texts = [];
+  const originalStroke = drawContext.stroke.bind(drawContext);
+  const originalFillText = drawContext.fillText.bind(drawContext);
+  drawContext.stroke = () => {
+    strokes.push({ style: drawContext.strokeStyle, dash: drawContext.getLineDash() });
+    return originalStroke();
+  };
+  drawContext.fillText = (text, ...args) => {
+    texts.push(String(text));
+    return originalFillText(text, ...args);
+  };
+  assert.doesNotThrow(() => context.renderTripleKlineChart(drawContext, 375, {
     model,
     selectedDate: dateAt(119),
     touchY: 120,
@@ -234,6 +252,8 @@ test('三联 K 线画布支持 120 日、量能、全撑压和十字光标', () 
     showGs: true,
     subMode: 'volume',
   }));
+  assert.ok(strokes.some(stroke => stroke.style === '#ffffff' && stroke.dash.length === 0));
+  assert.ok(texts.includes(dateAt(119).replace(/-/g, '/')));
 });
 
 test('十字线切换日期时画布行情和副图读数槽位不移动', () => {

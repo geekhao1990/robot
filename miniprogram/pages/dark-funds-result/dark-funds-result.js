@@ -30,8 +30,8 @@ const KLINE_COLORS = {
   axisText: '#7f858d',
   grid: '#1b1e22',
   border: '#2b2f34',
-  crosshair: '#8d9299',
-  crosshairLabel: '#4d535a',
+  crosshair: '#ffffff',
+  crosshairLabel: '#2f78d6',
   up: '#ff3833',
   down: '#00b65b',
   volumeUp: 'rgba(255, 56, 51, 0.86)',
@@ -40,9 +40,9 @@ const KLINE_COLORS = {
   neutral: 'rgba(125, 133, 143, 0.42)',
   amber: '#ffae00',
   amberLine: 'rgba(255, 174, 0, 0.82)',
-  ema10: '#2ea9ff',
+  ema10: '#d56eff',
   ema20: '#ffae00',
-  ema50: '#d56eff',
+  ema50: '#38d878',
   ema200: '#7d8590',
   ma5: '#ffae00',
   ma10: '#2ea9ff',
@@ -914,29 +914,25 @@ function renderTripleKlineChart(context, width, options) {
   }
   const showCrosshair = Number.isFinite(options.touchY) && options.touchY >= 0 && options.touchY <= geometry.darkBottom;
   if (showCrosshair) {
+    const inMainChart = options.touchY >= geometry.chartTop && options.touchY <= geometry.chartBottom;
+    const crosshairPriceY = inMainChart ? options.touchY : mainY(selected.close);
+    const crosshairPrice = inMainChart
+      ? mainMax - (options.touchY - geometry.chartTop) / (geometry.chartBottom - geometry.chartTop) * (mainMax - mainMin)
+      : selected.close;
     context.save();
     context.strokeStyle = KLINE_COLORS.crosshair;
     context.lineWidth = 1;
-    context.setLineDash([4, 4]);
+    context.setLineDash([]);
     context.beginPath();
     context.moveTo(selectedX, geometry.chartTop);
     context.lineTo(selectedX, geometry.darkBottom);
+    context.moveTo(plotLeft, crosshairPriceY);
+    context.lineTo(plotRight, crosshairPriceY);
     context.stroke();
-    if (options.touchY >= geometry.chartTop) {
-      context.beginPath();
-      context.moveTo(plotLeft, options.touchY);
-      context.lineTo(plotRight, options.touchY);
-      context.stroke();
-    }
     context.restore();
-    context.save();
-    context.fillStyle = selected.close >= selected.open ? KLINE_COLORS.up : KLINE_COLORS.down;
-    context.beginPath();
-    context.arc(selectedX, mainY(selected.close), 3.75, 0, Math.PI * 2);
-    context.fill();
-    context.restore();
-    drawKlineAxisLabel(context, plotRight + 1, mainY(selected.close), geometry.axisWidth - 2,
-      priceText(selected.close, decimals), selected.close >= selected.open ? KLINE_COLORS.up : KLINE_COLORS.down);
+    const priceLabelY = Math.max(geometry.chartTop + 9, Math.min(geometry.chartBottom - 9, crosshairPriceY));
+    drawKlineAxisLabel(context, plotRight + 1, priceLabelY, geometry.axisWidth - 2,
+      priceText(crosshairPrice, decimals), KLINE_COLORS.crosshairLabel);
   }
 
   context.save();
@@ -957,9 +953,10 @@ function renderTripleKlineChart(context, width, options) {
   });
   context.restore();
   if (showCrosshair) {
-    const dateWidth = 48;
-    const dateX = Math.min(plotRight - dateWidth, Math.max(0, selectedX - dateWidth / 2));
-    drawKlineAxisLabel(context, dateX, geometry.timeTop + 8.75, dateWidth, selected.date.slice(5), KLINE_COLORS.crosshairLabel);
+    const dateWidth = 66;
+    const dateX = Math.min(plotRight - dateWidth, Math.max(plotLeft, selectedX - dateWidth / 2));
+    drawKlineAxisLabel(context, dateX, geometry.timeTop + 8.75, dateWidth,
+      selected.date.replace(/-/g, '/'), KLINE_COLORS.crosshairLabel);
   }
 }
 
