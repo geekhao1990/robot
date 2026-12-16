@@ -283,44 +283,59 @@ function buildKlineView(result, model, row, options) {
 }
 
 function klinePaneTitle(context, x, y, segments, maxWidth = 0) {
-  context.save();
-  context.textBaseline = 'middle';
-  context.textAlign = 'left';
-  const weights = segments.map(segment => Math.max(0.01, Number(segment.weight) || 1));
-  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  const visible = segments.filter(segment => segment && (segment.text || segment.arrow));
+  if (!visible.length) return;
   const boxWidth = maxWidth > 0 ? maxWidth : 300;
   const innerWidth = Math.max(30, boxWidth - 10);
   const boxHeight = 18;
+  const centerY = y + 9;
+  const groupGap = 8;
+  let fontSize = 10.5;
+  let metrics = [];
+  const measure = () => {
+    let total = 0;
+    metrics = visible.map((segment, index) => {
+      context.font = `${segment.fontWeight || 400} ${fontSize}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
+      const candidates = Array.isArray(segment.reserve) ? segment.reserve : [segment.text || ''];
+      const textWidth = Math.max(0, ...candidates.map(text => context.measureText(String(text == null ? '' : text)).width));
+      const gap = index === 0 ? 0 : Math.max(0, Number.isFinite(segment.gap) ? segment.gap : groupGap);
+      const arrowWidth = segment.arrow || segment.reserveArrow ? 9 : 0;
+      total += gap + textWidth + arrowWidth;
+      return { gap, textWidth, arrowWidth };
+    });
+    return total;
+  };
+  let totalWidth = measure();
+  while (totalWidth > innerWidth && fontSize > 8.5) {
+    fontSize = Math.max(8.5, Math.round((fontSize - 0.25) * 100) / 100);
+    totalWidth = measure();
+  }
+  context.save();
   if (maxWidth) {
     context.beginPath();
     context.rect(x, y, maxWidth, boxHeight + 1);
     context.clip();
   }
+  context.textBaseline = 'middle';
+  context.textAlign = 'left';
   let cursor = x + 5;
-  const centerY = y + 9;
-  segments.forEach((segment, index) => {
-    const slotWidth = innerWidth * weights[index] / totalWeight;
-    if (!segment.text) {
-      cursor += slotWidth;
-      return;
+  visible.forEach((segment, index) => {
+    const item = metrics[index];
+    cursor += item.gap;
+    const textX = cursor;
+    let renderedWidth = 0;
+    if (segment.text) {
+      context.font = `${segment.fontWeight || 400} ${fontSize}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
+      context.fillStyle = segment.color || KLINE_COLORS.text;
+      context.fillText(segment.text, textX, centerY);
+      renderedWidth = context.measureText(segment.text).width;
     }
-    const arrowWidth = segment.arrow ? 11 : 0;
-    const textWidth = Math.max(1, slotWidth - 2.5 - arrowWidth);
-    context.save();
-    context.beginPath();
-    context.rect(cursor, y + 1, textWidth, boxHeight - 2);
-    context.clip();
-    context.font = `${segment.fontWeight || 400} 10.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
-    context.fillStyle = segment.color || KLINE_COLORS.text;
-    context.fillText(segment.text, cursor, centerY);
-    const renderedWidth = Math.min(textWidth, context.measureText(segment.text).width);
-    context.restore();
     if (segment.arrow) {
-      const arrowX = Math.min(cursor + slotWidth - 9, cursor + renderedWidth + 4);
+      const arrowX = textX + renderedWidth + 3;
       drawPaneArrow(context, arrowX, centerY, segment.arrow === 'up',
         segment.arrow === 'up' ? KLINE_COLORS.up : KLINE_COLORS.down);
     }
-    cursor += slotWidth;
+    cursor = textX + item.textWidth + item.arrowWidth;
   });
   context.restore();
 }
@@ -863,26 +878,31 @@ function renderTripleKlineChart(context, width, options) {
   const listedArrow = previousRow ? paneArrowTone(selected.listed, previousRow.listed) : '';
   const darkArrow = previousRow ? paneArrowTone(selected.grey, previousRow.grey) : '';
   const cumulativeStart = rows[0] && rows[0].date ? rows[0].date.slice(5) : selected.date.slice(5);
+  const volumeLabels = rows.map(row => formatVolume(row.dollarVol));
+  const averageVolumeLabels = rows.map(row => formatVolume(row.avgDvol20d));
+  const volumeRatioLabels = rows.map(row => row.volRatio > 0 ? `${Math.round(row.volRatio)}%` : '--');
+  const listedLabels = rows.map(row => formatMoney(row.listed));
+  const darkAmountLabels = rows.map(row => formatMoney(row.grey));
+  const cumulativeAmountLabels = rows.map(row => formatMoney(row.cumulativeGrey));
   klinePaneTitle(context, plotLeft + 5, geometry.volumeTop + 2.5, [
-    { text: '成交额', color: '#8f959d', weight: 1.15, fontWeight: 400 },
-    { text: formatVolume(selected.dollarVol), color: '#e5e7ea', weight: 1.35, fontWeight: 400 },
-    { text: '20日均', color: '#8f959d', weight: 1.15, fontWeight: 400 },
-    { text: formatVolume(selected.avgDvol20d), color: KLINE_COLORS.amber, weight: 1.35, fontWeight: 400 },
-    { text: '成交量/50日均量', color: '#8f959d', weight: 2.75, fontWeight: 400 },
-    { text: volumeRatio, color: '#d7d9dd', weight: 0.90, fontWeight: 400 },
+    { text: '成交额：', color: '#8f959d', fontWeight: 400 },
+    { text: formatVolume(selected.dollarVol), reserve: volumeLabels, color: '#e5e7ea', fontWeight: 400, gap: 0 },
+    { text: '20日均：', color: '#8f959d', fontWeight: 400 },
+    { text: formatVolume(selected.avgDvol20d), reserve: averageVolumeLabels, color: KLINE_COLORS.amber, fontWeight: 400, gap: 0 },
+    { text: '成交量/50日均量：', color: '#8f959d', fontWeight: 400 },
+    { text: volumeRatio, reserve: volumeRatioLabels, color: '#d7d9dd', fontWeight: 400, gap: 0 },
   ], plotWidth - 10);
 
   klinePaneTitle(context, plotLeft + 5, geometry.flowTop + 2.5, [
-    { text: '大单金额：', color: '#8f959d', weight: 0.75, fontWeight: 400 },
-    { text: formatMoney(selected.listed), color: klineToneColor(selected.listed), weight: 0.95, fontWeight: 400, arrow: listedArrow },
-    { text: '', weight: 2.30 },
+    { text: '大单金额：', color: '#8f959d', fontWeight: 400 },
+    { text: formatMoney(selected.listed), reserve: listedLabels, color: klineToneColor(selected.listed), fontWeight: 400, arrow: listedArrow, reserveArrow: true, gap: 0 },
   ], plotWidth - 10);
 
   klinePaneTitle(context, plotLeft + 5, geometry.darkTop + 2.5, [
-    { text: '主力暗盘1日：', color: '#8f959d', weight: 1.55, fontWeight: 400 },
-    { text: formatMoney(selected.grey), color: klineToneColor(selected.grey), weight: 1.15, fontWeight: 400, arrow: darkArrow },
-    { text: `${cumulativeStart} 起累计`, color: '#8f959d', weight: 1.55, fontWeight: 400 },
-    { text: formatMoney(selected.cumulativeGrey), color: klineToneColor(selected.cumulativeGrey), weight: 1.15, fontWeight: 400 },
+    { text: '主力暗盘1日：', color: '#8f959d', fontWeight: 400 },
+    { text: formatMoney(selected.grey), reserve: darkAmountLabels, color: klineToneColor(selected.grey), fontWeight: 400, arrow: darkArrow, reserveArrow: true, gap: 0 },
+    { text: `${cumulativeStart} 起累计：`, color: '#8f959d', fontWeight: 400 },
+    { text: formatMoney(selected.cumulativeGrey), reserve: cumulativeAmountLabels, color: klineToneColor(selected.cumulativeGrey), fontWeight: 400, gap: 0 },
   ], plotWidth - 10);
   drawKlineHeaderOverlay(context, geometry, model, selected, options.showMa);
   const volumeTag = klineVolumeTag(selected);
@@ -1089,6 +1109,7 @@ Page({
   },
   onUnload() {
     this._unloaded = true;
+    this.clearKlineTouchTimer();
     if (this.goldPreviewAd) this.goldPreviewAd.cancel();
     this.goldPreviewAd = null;
     if (this.closeInterstitialAd && typeof this.closeInterstitialAd.destroy === 'function') this.closeInterstitialAd.destroy();
@@ -1192,6 +1213,7 @@ Page({
     this.klineModel = klineModel;
     this.klineSelectedDate = selectedKlineRow ? selectedKlineRow.date : '';
     this.klineLoadingCode = '';
+    this.clearKlineTouchTimer();
     this.klineTouchY = null;
     this._klineCanvas = null;
     this.setData({ historySummary: historySummary(result) });
@@ -1374,6 +1396,7 @@ Page({
   switchKlineWindow(event) {
     const days = Number(event.currentTarget.dataset.days);
     if (!KLINE_WINDOWS.includes(days) || days === this.data.klineWindow || !this.data.result) return;
+    this.clearKlineTouchTimer();
     const model = buildKlineModel(this.data.result, days);
     this.klineModel = model;
     const selectedRow = model.rows.find(row => row.date === this.klineSelectedDate) || model.rows[model.rows.length - 1] || null;
@@ -1404,11 +1427,27 @@ Page({
   closeKlineInfo() {
     this.setData({ klineInfoModal: false });
   },
+  clearKlineTouchTimer() {
+    if (this._klineTouchResetTimer != null) {
+      clearTimeout(this._klineTouchResetTimer);
+      this._klineTouchResetTimer = null;
+    }
+  },
+  scheduleKlineTouchReset() {
+    this.clearKlineTouchTimer();
+    this._klineTouchResetTimer = setTimeout(() => {
+      this._klineTouchResetTimer = null;
+      if (this._unloaded || !this.klineModel || !this.klineModel.rows.length) return;
+      this.klineTouchY = null;
+      this.setKlineSelected(this.klineModel.rows[this.klineModel.rows.length - 1].date);
+    }, 3000);
+  },
   onKlineTouch(event) {
     const model = this.klineModel;
     const canvas = this._klineCanvas;
     const touch = event && event.touches && event.touches[0];
     if (!model || !model.rows.length || !canvas || !touch) return;
+    this.clearKlineTouchTimer();
     const rawX = Number(touch.clientX ?? touch.pageX ?? touch.x);
     const rawY = Number(touch.clientY ?? touch.pageY ?? touch.y);
     if (this.data.klineLayersOpen) this.setData({ klineLayersOpen: false });
@@ -1421,8 +1460,8 @@ Page({
     this.setKlineSelected(model.rows[index].date);
   },
   onKlineTouchEnd() {
-    this.klineTouchY = null;
-    this.drawTripleKline();
+    if (this.klineTouchY == null || !this.klineModel || !this.klineModel.rows.length) return;
+    this.scheduleKlineTouchReset();
   },
   loadMissingKline(result, force = false) {
     const source = result || this.data.result;

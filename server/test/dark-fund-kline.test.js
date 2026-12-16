@@ -312,9 +312,11 @@ test('暗盘 K 线黑底、EMA50、大单金额与窗口首日起累计，不再
   const canvas = createCanvas(375, 366);
   const context = canvas.getContext('2d');
   const texts = [];
+  const textCalls = [];
   const originalFillText = context.fillText.bind(context);
   context.fillText = (text, x, y, ...rest) => {
     texts.push(String(text));
+    textCalls.push({ text: String(text), x, y, width: context.measureText(String(text)).width });
     return originalFillText(text, x, y, ...rest);
   };
   pageContext.renderTripleKlineChart(context, 375, {
@@ -329,10 +331,89 @@ test('暗盘 K 线黑底、EMA50、大单金额与窗口首日起累计，不再
   });
   assert.ok(texts.includes('大单金额：'));
   assert.ok(texts.includes('主力暗盘1日：'));
-  assert.ok(texts.includes('06-01 起累计'));
+  assert.ok(texts.includes('成交额：'));
+  assert.ok(texts.includes('20日均：'));
+  assert.ok(texts.includes('成交量/50日均量：'));
+  assert.ok(texts.includes('06-01 起累计：'));
   assert.ok(texts.some(text => text.startsWith('EMA50 ')));
   assert.ok(texts.some(text => /^\d{2}-\d{2}$/.test(text)), '窗口沿用日期');
   assert.equal(texts.some(text => ['主力净额', '暗盘净额'].includes(text)), false);
+  ['成交额：', '大单金额：', '主力暗盘1日：'].forEach((label) => {
+    const anchor = textCalls.find(call => call.text === label);
+    assert.ok(anchor, `缺少指标标题：${label}`);
+    const row = textCalls.filter(call => Math.abs(call.y - anchor.y) < 0.01).sort((a, b) => a.x - b.x);
+    for (let index = 1; index < row.length; index += 1) {
+      const gap = row[index].x - (row[index - 1].x + row[index - 1].width);
+      assert.ok(gap >= -0.05, `${label} 行文字重叠`);
+      assert.ok(gap <= 18.05, `${label} 行存在异常空白：${gap}`);
+    }
+  });
+});
+
+test('十字线松手后保留三秒，再清除并回到最新日线', () => {
+  const filename = require.resolve('../../miniprogram/pages/dark-funds-result/dark-funds-result.js');
+  const source = fs.readFileSync(filename, 'utf8');
+  let page;
+  let timerId = 0;
+  const pendingTimers = new Map();
+  const delays = [];
+  vm.runInNewContext(source, {
+    Page: value => { page = value; },
+    wx: {},
+    console,
+    setTimeout(callback, delay) {
+      timerId += 1;
+      pendingTimers.set(timerId, callback);
+      delays.push(delay);
+      return timerId;
+    },
+    clearTimeout(id) {
+      pendingTimers.delete(id);
+    },
+    require: name => name.includes('dark-fund-kline') ? require('../../miniprogram/utils/dark-fund-kline') : {},
+  });
+  const historyDays = Array.from({ length: 30 }, (_, index) => ({
+    tradeDate: dateAt(index),
+    main: index % 2 ? 12345678 : -8765432,
+    grey: index % 3 ? 4567890 : -3456789,
+    listed: 2345678,
+    gs: index % 4 + 1,
+  }));
+  const result = {
+    tradeDate: dateAt(29),
+    historyDays,
+    days: historyDays.slice(-7),
+    kline: normalizeCloseKline(klineFixture(30)),
+  };
+  page.data = { ...page.data, result, klineShowExtended: false };
+  page.setData = patch => { page.data = { ...page.data, ...patch }; };
+  page.drawTripleKline = () => {};
+  page._klineCanvas = { width: 375, left: 0, top: 0 };
+  page._unloaded = false;
+  page.klineModel = buildKlineModel(result, 30);
+  page.klineSelectedDate = page.klineModel.rows[page.klineModel.rows.length - 1].date;
+  page.klineTouchY = null;
+
+  const firstX = 80;
+  page.onKlineTouch({ touches: [{ clientX: firstX, clientY: 90 }] });
+  const firstSelected = page.klineSelectedDate;
+  assert.notEqual(firstSelected, page.klineModel.rows[page.klineModel.rows.length - 1].date);
+  page.onKlineTouchEnd();
+  assert.equal(delays[0], 3000);
+  assert.equal(pendingTimers.size, 1);
+  assert.equal(page.klineSelectedDate, firstSelected);
+  assert.equal(page.klineTouchY, 90);
+
+  page.onKlineTouch({ touches: [{ clientX: 260, clientY: 120 }] });
+  const secondSelected = page.klineSelectedDate;
+  assert.notEqual(secondSelected, firstSelected);
+  page.onKlineTouchEnd();
+  assert.equal(pendingTimers.size, 1);
+  assert.equal(delays[1], 3000);
+  [...pendingTimers.values()][0]();
+  assert.equal(page.klineTouchY, null);
+  assert.equal(page.klineSelectedDate, page.klineModel.rows[page.klineModel.rows.length - 1].date);
+  assert.equal(page.data.klineView.date, page.klineModel.rows[page.klineModel.rows.length - 1].date);
 });
 
 test('旧订单缺少 K 线时自动调用补拉接口并重绘', async () => {
